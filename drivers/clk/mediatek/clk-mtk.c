@@ -482,6 +482,17 @@ static const struct mtk_clk_desc *mtk_clk_get_desc(struct platform_device *pdev)
 	return NULL;
 }
 
+static void mtk_clk_of_platform_depopulate(struct device *parent,
+					   struct device_node *root)
+{
+	if (!of_node_check_flag(root, OF_POPULATED_BUS))
+		return;
+
+	device_for_each_child_reverse(parent, NULL,
+				      of_platform_device_destroy);
+	of_node_clear_flag(root, OF_POPULATED_BUS);
+}
+
 static int __mtk_clk_simple_probe(struct platform_device *pdev,
 				  struct device_node *node)
 {
@@ -612,10 +623,9 @@ static int __mtk_clk_simple_probe(struct platform_device *pdev,
 	}
 
 	if (mcd->populate_children) {
-		r = of_platform_populate(pdev->dev.of_node, NULL, NULL,
-					 &pdev->dev);
+		r = of_platform_populate(node, NULL, NULL, &pdev->dev);
 		if (r) {
-			of_platform_depopulate(&pdev->dev);
+			mtk_clk_of_platform_depopulate(&pdev->dev, node);
 			goto unregister_provider;
 		}
 	}
@@ -673,7 +683,7 @@ static void __mtk_clk_simple_remove(struct platform_device *pdev,
 	const struct mtk_clk_desc *mcd = mtk_clk_get_desc(pdev);
 
 	if (mcd->populate_children)
-		of_platform_depopulate(&pdev->dev);
+		mtk_clk_of_platform_depopulate(&pdev->dev, node);
 
 	of_clk_del_provider(node);
 	if (mcd->clks)
