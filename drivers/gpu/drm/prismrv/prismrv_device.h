@@ -384,6 +384,9 @@ struct prismrv_device {
 	struct work_struct recovery_work;
 	struct delayed_work hang_work;
 	unsigned long last_progress;	/* jiffies of the last fence retirement */
+	atomic_t hang_count, recovery_count;	/* UAPI v8 PRISMRV_PARAM_HANG_COUNT / RECOVERY_COUNT */
+	u32 *hang_regs;			/* register window captured when the watchdog last expired (regs_size bytes) */
+	bool hang_regs_valid;
 	struct mutex init_mutex;	/* serialises prismrv_hw_init */
 	/*
 	 * Prevents concurrent submit and recovery tearing each other's
@@ -473,6 +476,7 @@ int prismrv_bo_write_locked(struct drm_gem_object *bo, u64 off, const void *src,
 extern bool prismrv_vendor_abi;
 extern bool prismrv_legacy_stream;
 struct drm_prismrv_submit_vendor;
+int prismrv_reg_read_ioctl(struct drm_device *dev, void *data, struct drm_file *file);
 int prismrv_hwrc_create_ioctl(struct drm_device *dev, void *data, struct drm_file *file);
 int prismrv_submit_vendor_ioctl(struct drm_device *dev, void *data, struct drm_file *file);
 void prismrv_bo_sync_for_cpu(struct drm_gem_object *obj);

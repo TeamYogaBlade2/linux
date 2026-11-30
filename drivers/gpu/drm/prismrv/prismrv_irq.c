@@ -301,6 +301,7 @@ void prismrv_recovery_work(struct work_struct *work)
 
 	mutex_unlock(&pv->init_mutex);
 	up_write(&pv->submit_rwsem);
+	atomic_inc(&pv->recovery_count);
 
 	pm_runtime_mark_last_busy(pv->drm.dev);
 	pm_runtime_put_autosuspend(pv->drm.dev);
@@ -323,6 +324,15 @@ void prismrv_hang_work(struct work_struct *work)
 	if (time_after(jiffies, last + msecs_to_jiffies(PRISMRV_HANG_TIMEOUT_MS))) {
 		dev_err(pv->drm.dev, "no progress for %dms, resetting GPU\n",
 			PRISMRV_HANG_TIMEOUT_MS);
+		/* keep the registers the reset is about to wipe: they are the post-mortem of the wedged uKernel (DRM_PRISMRV_REG_READ, HANG_SNAPSHOT) */
+		if (pv->hang_regs && pm_runtime_active(pv->drm.dev)) {
+			u32 i;
+
+			for (i = 0; i < pv->regs_size / 4; i++)
+				pv->hang_regs[i] = readl(pv->regs + i * 4);
+			WRITE_ONCE(pv->hang_regs_valid, true);
+		}
+		atomic_inc(&pv->hang_count);
 		WRITE_ONCE(pv->last_progress, jiffies);
 		prismrv_request_recovery(pv);
 	}

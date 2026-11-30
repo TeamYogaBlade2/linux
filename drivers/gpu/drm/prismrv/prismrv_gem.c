@@ -8,6 +8,7 @@
  * mmap path (drm_gem_shmem_vm_ops).
  */
 #include <linux/dma-mapping.h>
+#include <linux/pm_runtime.h>
 #include <linux/list.h>
 #include <linux/sizes.h>
 #include <drm/drm_gem.h>
@@ -441,10 +442,57 @@ int prismrv_get_param_ioctl(struct drm_device *dev, void *data,
 				args->value |= 1ull << h;
 		break;
 	}
+	case PRISMRV_PARAM_HANG_COUNT:
+		args->value = atomic_read(&pv->hang_count);
+		break;
+	case PRISMRV_PARAM_RECOVERY_COUNT:
+		args->value = atomic_read(&pv->recovery_count);
+		break;
 	default:
 		return -EINVAL;
 	}
 	return 0;
+}
+
+/*
+ * DRM_PRISMRV_REG_READ: bring-up register access (CAP_SYS_RAWIO, vendor ABI).  Live reads wake the GPU for the duration; the hang snapshot is what the watchdog
+ * captured before the reset.
+ */
+int prismrv_reg_read_ioctl(struct drm_device *dev, void *data, struct drm_file *file)
+{
+	struct prismrv_device *pv = to_prismrv(dev);
+	struct drm_prismrv_reg_read *args = data;
+	u32 *buf, i;
+	int ret = 0;
+
+	args->window = pv->regs_size;
+	if (!args->count || args->count > PRISMRV_REG_MAX_DWORDS || (args->offset & 3) ||
+	    args->offset > pv->regs_size || args->count * 4 > pv->regs_size - args->offset || (args->flags & ~PRISMRV_REG_HANG_SNAPSHOT))
+		return -EINVAL;
+	buf = kmalloc_array(args->count, sizeof(*buf), GFP_KERNEL);
+	if (!buf)
+		return -ENOMEM;
+	if (args->flags & PRISMRV_REG_HANG_SNAPSHOT) {
+		if (!READ_ONCE(pv->hang_regs_valid) || !pv->hang_regs) {
+			ret = -ENODATA;
+			goto out;
+		}
+		for (i = 0; i < args->count; i++)
+			buf[i] = pv->hang_regs[args->offset / 4 + i];
+	} else {
+		ret = pm_runtime_resume_and_get(pv->drm.dev);
+		if (ret < 0)
+			goto out;
+		for (i = 0; i < args->count; i++)
+			buf[i] = readl(pv->regs + args->offset + i * 4);
+		pm_runtime_mark_last_busy(pv->drm.dev);
+		pm_runtime_put_autosuspend(pv->drm.dev);
+	}
+	if (copy_to_user(u64_to_user_ptr(args->data), buf, args->count * 4))
+		ret = -EFAULT;
+out:
+	kfree(buf);
+	return ret;
 }
 
 /*

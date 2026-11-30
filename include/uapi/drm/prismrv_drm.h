@@ -12,7 +12,7 @@
 #include <linux/types.h>
 
 /* Incremented when ABI-incompatible changes are made. */
-#define PRISMRV_UAPI_VERSION		7
+#define PRISMRV_UAPI_VERSION		8
 
 /* GPU virtual addresses are 32-bit (BIF MMU, 4 GiB space). */
 typedef __u32 prismrv_dev_addr_t;
@@ -120,6 +120,8 @@ struct drm_prismrv_get_param {
 #define PRISMRV_CMD_ABI_STREAM_V1	1
 #define PRISMRV_CMD_ABI_VENDOR_TA	2	/* stock vendor uKernel: DRM_PRISMRV_SUBMIT_VENDOR only; DRM_PRISMRV_SUBMIT returns -EOPNOTSUPP */
 #define PRISMRV_PARAM_VENDOR_ABI	8	/* 1: DRM_PRISMRV_SUBMIT_VENDOR is enabled (vendor_abi=1) */
+#define PRISMRV_PARAM_HANG_COUNT	10	/* UAPI v8: hang-watchdog expiries since the device probed */
+#define PRISMRV_PARAM_RECOVERY_COUNT	11	/* UAPI v8: completed GPU recoveries (reset + re-initialisation) */
 #define PRISMRV_PARAM_HEAPS		9	/* UAPI v6: bitmask of PRISMRV_HEAP_* ids GEM_CREATE accepts (bit 0 = default) */
 
 /*
@@ -167,6 +169,7 @@ struct drm_prismrv_get_param {
 #define DRM_PRISMRV_GEM_WAIT		0x04
 #define DRM_PRISMRV_SUBMIT_VENDOR	0x05
 #define DRM_PRISMRV_HWRC_CREATE		0x06
+#define DRM_PRISMRV_REG_READ		0x07
 
 #define DRM_IOCTL_PRISMRV_GEM_CREATE \
 	_IOWR(DRM_IOCTL_BASE, DRM_COMMAND_BASE + DRM_PRISMRV_GEM_CREATE, struct drm_prismrv_gem_create)
@@ -237,6 +240,24 @@ struct drm_prismrv_hwrc_create {
 	__u32 gpu_va;		/* out: device VA of the context (sHWRenderContextDevVAddr) */
 };
 
+/*
+ * UAPI v8: DRM_PRISMRV_REG_READ - read hardware registers for bring-up.  Needs the vendor ABI and CAP_SYS_RAWIO.  offset is a 4-aligned byte offset into the
+ * register window and offset + count * 4 must stay inside it (the window size is PRISMRV_REG_WINDOW_SIZE from the DT resource, reported in `window` on return).
+ * flags = 0 reads the live registers (the GPU is woken); PRISMRV_REG_HANG_SNAPSHOT instead returns the window as it was when the hang watchdog last expired,
+ * captured before the reset wiped it (-ENODATA if no hang has happened).
+ */
+#define PRISMRV_REG_HANG_SNAPSHOT	1
+#define PRISMRV_REG_MAX_DWORDS		1024
+struct drm_prismrv_reg_read {
+	__u32 offset;		/* byte offset, 4-aligned */
+	__u32 count;		/* dwords, 1..PRISMRV_REG_MAX_DWORDS */
+	__u32 flags;		/* PRISMRV_REG_HANG_SNAPSHOT or 0 */
+	__u32 window;		/* out: size of the register window in bytes */
+	__u64 data;		/* user pointer to __u32[count] */
+};
+
+#define DRM_IOCTL_PRISMRV_REG_READ \
+	_IOWR(DRM_IOCTL_BASE, DRM_COMMAND_BASE + DRM_PRISMRV_REG_READ, struct drm_prismrv_reg_read)
 #define DRM_IOCTL_PRISMRV_HWRC_CREATE \
 	_IOWR(DRM_IOCTL_BASE, DRM_COMMAND_BASE + DRM_PRISMRV_HWRC_CREATE, struct drm_prismrv_hwrc_create)
 #define DRM_IOCTL_PRISMRV_SUBMIT_VENDOR \
