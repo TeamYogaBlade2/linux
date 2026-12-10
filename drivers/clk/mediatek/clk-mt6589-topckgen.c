@@ -59,6 +59,15 @@ static const struct mtk_fixed_factor top_divs[] = {
 	FACTOR(CLK_TOP_MEMPLL_MCK_D4, "mempll_mck_d4", "clkph_mck", 1, 4),
 };
 
+static const char * const msdc_parents[] = {
+	"clk26m",
+	"syspll_d6",
+	"syspll_d5",
+	"univpll1_d4",
+	"univpll2_d4",
+	"msdcpll_208m",
+};
+
 static const char * const axi_parents[] = {
 	"clk26m",
 	"syspll_d3",
@@ -131,42 +140,6 @@ static const char * const disp_parents[] = {
 	"syspll_d3",
 	"univpll2_d2",
 	"univpll_d5",
-};
-
-static const char * const msdc1_parents[] = {
-	"clk26m",
-	"syspll_d6",
-	"syspll_d5",
-	"univpll1_d4",
-	"univpll2_d4",
-	"msdcpll_208m",
-};
-
-static const char * const msdc2_parents[] = {
-	"clk26m",
-	"syspll_d6",
-	"syspll_d5",
-	"univpll1_d4",
-	"univpll2_d4",
-	"msdcpll_208m",
-};
-
-static const char * const msdc3_parents[] = {
-	"clk26m",
-	"syspll_d6",
-	"syspll_d5",
-	"univpll1_d4",
-	"univpll2_d4",
-	"msdcpll_208m",
-};
-
-static const char * const msdc4_parents[] = {
-	"clk26m",
-	"syspll_d6",
-	"syspll_d5",
-	"univpll1_d4",
-	"univpll2_d4",
-	"msdcpll_208m",
 };
 
 static const char * const usb20_parents[] = {
@@ -283,15 +256,6 @@ static const char * const pmicspi_parents[] = {
 	"syspll_d24",
 };
 
-static const char * const msdc0_parents[] = {
-	"clk26m",
-	"syspll_d6",
-	"syspll_d5",
-	"univpll1_d4",
-	"univpll2_d4",
-	"msdcpll_208m",
-};
-
 static const char * const smi_mfg_as_parents[] = {
 	"clk26m",
 	"smi_sel",
@@ -331,13 +295,13 @@ static struct mtk_composite top_muxes[] = {
 		CLK_CFG_1, 24, 3, 31),
 
 	/* CLK_CFG_2 */
-	MUX_GATE(CLK_TOP_MUX_MSDC1, "msdc1_sel", msdc1_parents,
+	MUX_GATE(CLK_TOP_MUX_MSDC1, "msdc1_sel", msdc_parents,
 		CLK_CFG_2, 0, 3, 7),
-	MUX_GATE(CLK_TOP_MUX_MSDC2, "msdc2_sel", msdc2_parents,
+	MUX_GATE(CLK_TOP_MUX_MSDC2, "msdc2_sel", msdc_parents,
 		CLK_CFG_2, 8, 3, 15),
-	MUX_GATE(CLK_TOP_MUX_MSDC3, "msdc3_sel", msdc3_parents,
+	MUX_GATE(CLK_TOP_MUX_MSDC3, "msdc3_sel", msdc_parents,
 		CLK_CFG_2, 16, 3, 23),
-	MUX_GATE(CLK_TOP_MUX_MSDC4, "msdc4_sel", msdc4_parents,
+	MUX_GATE(CLK_TOP_MUX_MSDC4, "msdc4_sel", msdc_parents,
 		CLK_CFG_2, 24, 3, 31),
 
 	/* CLK_CFG_3 */
@@ -375,7 +339,7 @@ static struct mtk_composite top_muxes[] = {
 	/* CLK_CFG_8 */
 	MUX_GATE(CLK_TOP_MUX_PMICSPI, "pmicspi_sel", pmicspi_parents,
 		CLK_CFG_8, 0, 3, 7),
-	MUX_GATE(CLK_TOP_MUX_MSDC0, "msdc0_sel", msdc0_parents,
+	MUX_GATE(CLK_TOP_MUX_MSDC0, "msdc0_sel", msdc_parents,
 		CLK_CFG_8, 8, 3, 15),
 	MUX_GATE(CLK_TOP_MUX_SMI_MFG_AS, "smi_mfg_as_sel", smi_mfg_as_parents,
 		CLK_CFG_8, 16, 2, 23),
