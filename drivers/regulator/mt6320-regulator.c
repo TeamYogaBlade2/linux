@@ -53,8 +53,6 @@
  * MT6320 regulators' information
  *
  * @desc: standard fields of regulator description.
- * @qi: Mask for query enable signal status of regulators.
- *      BUCKs: BIT(13) within CON7.  LDOs: BIT(15) within enable_reg.
  * @vselon_reg: CON10 — BUCK voltage register used in HW-control mode.
  * @vselctrl_reg: CON5 — selects SW vs HW voltage control for BUCKs.
  * @vselctrl_mask: BIT(1) — VOSEL_CTRL bit in vselctrl_reg (all BUCKs).
@@ -76,21 +74,19 @@ struct mt6320_regulator_status {
 };
 
 /*
- * LDO output-enable status is read from STATUS0/STATUS1, not necessarily
- * from the regulator's enable register.
- *
- * BUCKs retain their QI status readback in CON7.
+ * Regulator output status is read from STATUS0/STATUS1 for both BUCKs
+ * and LDOs.
  */
 static const struct mt6320_regulator_status
 mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
-	[MT6320_ID_VPROC] = { MT6320_VPROC_CON7, BIT(13) },
-	[MT6320_ID_VSRAM] = { MT6320_VSRAM_CON7, BIT(13) },
-	[MT6320_ID_VCORE] = { MT6320_VCORE_CON7, BIT(13) },
-	[MT6320_ID_VM] = { MT6320_VM_CON7, BIT(13) },
-	[MT6320_ID_VIO18] = { MT6320_VIO18_CON7, BIT(13) },
-	[MT6320_ID_VPA] = { MT6320_VPA_CON7, BIT(13) },
-	[MT6320_ID_VRF18] = { MT6320_VRF18_CON7, BIT(13) },
-	[MT6320_ID_VRF18_2] = { MT6320_VRF18_2_CON7, BIT(13) },
+	[MT6320_ID_VPROC] = { MT6320_STATUS0, BIT(0) },
+	[MT6320_ID_VSRAM] = { MT6320_STATUS0, BIT(1) },
+	[MT6320_ID_VCORE] = { MT6320_STATUS0, BIT(2) },
+	[MT6320_ID_VM] = { MT6320_STATUS0, BIT(3) },
+	[MT6320_ID_VIO18] = { MT6320_STATUS0, BIT(4) },
+	[MT6320_ID_VPA] = { MT6320_STATUS0, BIT(5) },
+	[MT6320_ID_VRF18] = { MT6320_STATUS0, BIT(6) },
+	[MT6320_ID_VRF18_2] = { MT6320_STATUS0, BIT(7) },
 
 	[MT6320_ID_VIO28] = { MT6320_STATUS1, BIT(2) },
 	[MT6320_ID_VUSB] = { MT6320_STATUS0, BIT(8) },
