@@ -783,17 +783,18 @@ static int mt6320_set_buck_vosel_reg(struct platform_device *pdev,
 				     struct mt6320_regulator_info *regulators)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
-	int i;
+	int i, ret;
 	u32 regval;
 
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
 		if (regulators[i].vselctrl_reg) {
-			if (regmap_read(mt6320->regmap,
-				regulators[i].vselctrl_reg,
-				&regval) < 0) {
+			ret = regmap_read(mt6320->regmap,
+					  regulators[i].vselctrl_reg, &regval);
+			if (ret) {
 				dev_err(&pdev->dev,
-					"Failed to read buck ctrl\n");
-				return -EIO;
+					"Failed to read buck ctrl register 0x%x: %d\n",
+					regulators[i].vselctrl_reg, ret);
+				return ret;
 			}
 
 			if (regval & regulators[i].vselctrl_mask) {
@@ -812,7 +813,7 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 	struct regulator_config config = {};
 	struct regulator_dev *rdev;
 	struct mt6320_regulator_info *regulators;
-	int i;
+	int i, ret;
 	u32 reg_value;
 
 	regulators = devm_kmemdup(&pdev->dev, mt6320_regulators,
@@ -821,13 +822,15 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	/* Query buck controller to select activated voltage register part */
-	if (mt6320_set_buck_vosel_reg(pdev, regulators))
-		return -EIO;
+	ret = mt6320_set_buck_vosel_reg(pdev, regulators);
+	if (ret)
+		return ret;
 
 	/* Read PMIC chip revision */
-	if (regmap_read(mt6320->regmap, MT6320_CID, &reg_value) < 0) {
-		dev_err(&pdev->dev, "Failed to read Chip ID\n");
-		return -EIO;
+	ret = regmap_read(mt6320->regmap, MT6320_CID, &reg_value);
+	if (ret) {
+		dev_err(&pdev->dev, "Failed to read Chip ID: %d\n", ret);
+		return ret;
 	}
 	dev_info(&pdev->dev, "Chip ID = 0x%x\n", reg_value);
 
