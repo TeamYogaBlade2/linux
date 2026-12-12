@@ -74,6 +74,11 @@ struct mt6320_regulator_status {
 	u32 mask;
 };
 
+struct mt6320_regulator_enable_control {
+	u32 reg;
+	u32 mask;
+};
+
 /*
  * Regulator output status is read from STATUS0/STATUS1 for both BUCKs
  * and LDOs.
@@ -114,6 +119,40 @@ mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
 	[MT6320_ID_VA] = { MT6320_STATUS1, BIT(13) },
 	[MT6320_ID_VA28] = { MT6320_STATUS1, BIT(15) },
 	[MT6320_ID_VCAMA] = { MT6320_STATUS1, BIT(12) },
+};
+
+/*
+ * EN_CTRL / ON_CTRL selects software or hardware control of the regulator
+ * enable state. When hardware control is selected, RG_EN is not authoritative.
+ *
+ * BUCK EN_CTRL=BIT(0) is in CON5.
+ * LDO ON_CTRL fields are either in the individual ANALDO register or in
+ * DIGLDO_CON44.
+ */
+static const struct mt6320_regulator_enable_control
+mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = { MT6320_VPROC_CON5, BIT(0) },
+	[MT6320_ID_VSRAM] = { MT6320_VSRAM_CON5, BIT(0) },
+	[MT6320_ID_VCORE] = { MT6320_VCORE_CON5, BIT(0) },
+	[MT6320_ID_VM] = { MT6320_VM_CON5, BIT(0) },
+	[MT6320_ID_VIO18] = { MT6320_VIO18_CON5, BIT(0) },
+	[MT6320_ID_VPA] = { MT6320_VPA_CON5, BIT(0) },
+	[MT6320_ID_VRF18] = { MT6320_VRF18_CON5, BIT(0) },
+	[MT6320_ID_VRF18_2] = { MT6320_VRF18_2_CON5, BIT(0) },
+
+	[MT6320_ID_VRF28] = { MT6320_ANALDO_CON0, BIT(14) },
+	[MT6320_ID_VTCXO] = { MT6320_ANALDO_CON1, BIT(11) },
+	[MT6320_ID_VTCXO_2] = { MT6320_ANALDO_CON14, BIT(11) },
+
+	[MT6320_ID_VGP1] = { MT6320_DIGLDO_CON44, BIT(15) },
+	[MT6320_ID_VGP2] = { MT6320_DIGLDO_CON44, BIT(14) },
+	[MT6320_ID_VGP3] = { MT6320_DIGLDO_CON44, BIT(13) },
+	[MT6320_ID_VGP4] = { MT6320_DIGLDO_CON44, BIT(12) },
+	[MT6320_ID_VGP5] = { MT6320_DIGLDO_CON44, BIT(11) },
+	[MT6320_ID_VGP6] = { MT6320_DIGLDO_CON44, BIT(10) },
+	[MT6320_ID_VSIM1] = { MT6320_DIGLDO_CON44, BIT(9) },
+	[MT6320_ID_VSIM2] = { MT6320_DIGLDO_CON44, BIT(8) },
+	[MT6320_ID_VIBR] = { MT6320_DIGLDO_CON44, BIT(7) },
 };
 
 /*
@@ -399,6 +438,71 @@ static int mt6320_get_status(struct regulator_dev *rdev)
 		REGULATOR_STATUS_ON : REGULATOR_STATUS_OFF;
 }
 
+/*
+ * Return 1 when the enable state is controlled by hardware, 0 when it is
+ * software-controlled, or a negative errno on read failure.
+ */
+static int mt6320_enable_is_hw_controlled(struct regulator_dev *rdev)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+	const struct mt6320_regulator_enable_control *control;
+	unsigned int regval;
+	int ret;
+
+	if ((unsigned int)info->desc.id >=
+	    ARRAY_SIZE(mt6320_regulator_enable_controls))
+		return -EINVAL;
+
+	control = &mt6320_regulator_enable_controls[info->desc.id];
+	if (!control->mask)
+		return 0;
+
+	ret = regmap_read(rdev->regmap, control->reg, &regval);
+	if (ret)
+		return ret;
+
+	return !!(regval & control->mask);
+}
+
+static int mt6320_enable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return -EBUSY;
+
+	return regulator_enable_regmap(rdev);
+}
+
+static int mt6320_disable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return -EBUSY;
+
+	return regulator_disable_regmap(rdev);
+}
+
+static int mt6320_is_enabled(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return mt6320_get_status(rdev);
+
+	return regulator_is_enabled_regmap(rdev);
+}
+
 static unsigned int mt6320_map_mode(unsigned int mode)
 {
 	switch (mode) {
@@ -527,9 +631,9 @@ static const struct regulator_ops mt6320_volt_range_ops = {
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_buck_set_mode,
 	.get_mode		= mt6320_buck_get_mode,
@@ -541,9 +645,9 @@ static const struct regulator_ops mt6320_volt_table_ops = {
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_ldo_set_mode,
 	.get_mode		= mt6320_ldo_get_mode,
@@ -555,17 +659,17 @@ static const struct regulator_ops mt6320_volt_table_no_mode_ops = {
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 };
 
 static const struct regulator_ops mt6320_volt_fixed_ops = {
 	.list_voltage		= regulator_list_voltage_linear,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_ldo_set_mode,
 	.get_mode		= mt6320_ldo_get_mode,
@@ -573,9 +677,9 @@ static const struct regulator_ops mt6320_volt_fixed_ops = {
 
 static const struct regulator_ops mt6320_volt_fixed_no_mode_ops = {
 	.list_voltage		= regulator_list_voltage_linear,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 };
 
