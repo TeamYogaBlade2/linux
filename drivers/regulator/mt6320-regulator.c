@@ -19,9 +19,15 @@
 #include <linux/regulator/of_regulator.h>
 
 /*
- * LDO LP_SEL (BIT(0) in enable_reg):
- *   0 = Normal mode (default)
- *   1 = Low Power / PFM mode
+ * LDO low-power control:
+ *   LP_MODE_SET (BIT(1)): software low-power mode setting
+ *     0 = Normal
+ *     1 = Low-power
+ *   LP_SEL (BIT(0)): selects the control source
+ *     0 = Software control
+ *     1 = SRCLKEN control
+ *
+ * LP_SEL is deliberately not modified by set_mode().
  */
 #define MT6320_LDO_MODE_NORMAL	0
 #define MT6320_LDO_MODE_LP	1
@@ -119,11 +125,9 @@ struct mt6320_regulator_info {
 }
 
 /*
- * MT6320_LDO — variable-voltage LDO with volt_table
+ * MT6320_LDO — variable-voltage LDO with software LP mode support.
  *
- * modeset_reg = enable_reg (LP_SEL=BIT(0) is in the same CON register as EN,
- * confirmed for every LDO from upmu_common.c upmu_set_Vxxx_lp_sel()).
- * modeset_mask = BIT(0).
+ * LP_MODE_SET is BIT(1) in the enable register.
  */
 #define MT6320_LDO(match, vreg, ldo_volt_table, enreg, enbit, vosel,	\
 		vosel_mask)						\
@@ -144,15 +148,36 @@ struct mt6320_regulator_info {
 	},								\
 	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
-	.modeset_mask = BIT(0),					\
+	.modeset_mask = BIT(1),					\
+}
+
+/*
+ * Variable-voltage LDO without software low-power mode support.
+ */
+#define MT6320_LDO_NOMODE(match, vreg, ldo_volt_table, enreg, enbit, vosel, \
+		vosel_mask)						\
+[MT6320_ID_##vreg] = {							\
+	.desc = {							\
+		.name = #vreg,						\
+		.of_match = of_match_ptr(match),			\
+		.ops = &mt6320_volt_table_no_mode_ops,			\
+		.type = REGULATOR_VOLTAGE,				\
+		.id = MT6320_ID_##vreg,					\
+		.owner = THIS_MODULE,					\
+		.n_voltages = ARRAY_SIZE(ldo_volt_table),		\
+		.volt_table = ldo_volt_table,				\
+		.vsel_reg = vosel,					\
+		.vsel_mask = vosel_mask,				\
+		.enable_reg = enreg,					\
+		.enable_mask = BIT(enbit),				\
+	},								\
+	.qi = BIT(15),							\
 }
 
 /*
  * MT6320_REG_FIXED — fixed-voltage LDO
  *
- * Same LP_SEL=BIT(0) logic as MT6320_LDO.
- * VTCXO_1 and VRTC have no LP_SEL in upmu_common.c;
- * those two use modeset_reg=0/modeset_mask=0 via MT6320_REG_FIXED_NOLP.
+ * Fixed-voltage LDO with software LP mode support.
  */
 #define MT6320_REG_FIXED(match, vreg, enreg, enbit, volt)		\
 [MT6320_ID_##vreg] = {							\
@@ -170,15 +195,15 @@ struct mt6320_regulator_info {
 	},								\
 	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
-	.modeset_mask = BIT(0),					\
+	.modeset_mask = BIT(1),					\
 }
 
-#define MT6320_REG_FIXED_NOLP(match, vreg, enreg, enbit, volt)		\
+#define MT6320_REG_FIXED_NOMODE(match, vreg, enreg, enbit, volt)	\
 [MT6320_ID_##vreg] = {							\
 	.desc = {							\
 		.name = #vreg,						\
 		.of_match = of_match_ptr(match),			\
-		.ops = &mt6320_volt_fixed_ops,				\
+		.ops = &mt6320_volt_fixed_no_mode_ops,			\
 		.type = REGULATOR_VOLTAGE,				\
 		.id = MT6320_ID_##vreg,					\
 		.owner = THIS_MODULE,					\
@@ -466,6 +491,18 @@ static const struct regulator_ops mt6320_volt_table_ops = {
 	.get_mode		= mt6320_ldo_get_mode,
 };
 
+static const struct regulator_ops mt6320_volt_table_no_mode_ops = {
+	.list_voltage		= regulator_list_voltage_table,
+	.map_voltage		= regulator_map_voltage_iterate,
+	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
+	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
+	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
+	.enable			= regulator_enable_regmap,
+	.disable		= regulator_disable_regmap,
+	.is_enabled		= regulator_is_enabled_regmap,
+	.get_status		= mt6320_get_status,
+};
+
 static const struct regulator_ops mt6320_volt_fixed_ops = {
 	.list_voltage		= regulator_list_voltage_linear,
 	.enable			= regulator_enable_regmap,
@@ -474,6 +511,14 @@ static const struct regulator_ops mt6320_volt_fixed_ops = {
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_ldo_set_mode,
 	.get_mode		= mt6320_ldo_get_mode,
+};
+
+static const struct regulator_ops mt6320_volt_fixed_no_mode_ops = {
+	.list_voltage		= regulator_list_voltage_linear,
+	.enable			= regulator_enable_regmap,
+	.disable		= regulator_disable_regmap,
+	.is_enabled		= regulator_is_enabled_regmap,
+	.get_status		= mt6320_get_status,
 };
 
 /* The array is indexed by id (MT6320_ID_XXX) */
@@ -553,14 +598,15 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 
 	/* VRF28_1  MDSYS  1.8/2.85 V  (ANALDO_CON0=0x0400, EN=BIT(12)) */
-	MT6320_LDO("ldo_vrf28", VRF28, ldo_volt_table5,
+	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_volt_table5,
 		0x0400, 12, 0x0412, BIT(3)),
 
 	/*
 	 * VTCXO_1  MDSYS  2.8 V fixed  (ANALDO_CON1=0x0402, EN=BIT(10))
-	 * No LP_SEL function in upmu_common.c for VTCXO_1 (ON_CTRL-managed).
+	 * VTCXO is managed by the RTC/power-on sequence and is intentionally
+	 * not exposed through the generic regulator mode API.
 	 */
-	MT6320_REG_FIXED_NOLP("ldo_vtcxo", VTCXO, 0x0402, 10, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_vtcxo", VTCXO, 0x0402, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
 	MT6320_LDO("ldo_va", VA, ldo_volt_table6,
@@ -570,11 +616,11 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	MT6320_REG_FIXED("ldo_va28", VA28, 0x0406, 14, 2800000),
 
 	/* VCAMA  1.5/1.8/2.5/2.8 V  (ANALDO_CON4=0x0408, EN=BIT(15)) */
-	MT6320_LDO("ldo_vcama", VCAMA, ldo_volt_table7,
+	MT6320_LDO_NOMODE("ldo_vcama", VCAMA, ldo_volt_table7,
 		0x0408, 15, 0x0414, 0x3 << 6),
 
 	/* VRF28_2  General  1.8/2.85 V  (ANALDO_CON13=0x041A, EN=BIT(12)) */
-	MT6320_LDO("ldo_vrf28_2", VRF28_2, ldo_volt_table5,
+	MT6320_LDO_NOMODE("ldo_vrf28_2", VRF28_2, ldo_volt_table5,
 		0x041A, 12, 0x0418, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
@@ -653,7 +699,7 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 * VRTC  RTC Block  2.8 V fixed  (DIGLDO_CON15=0x043A, EN=BIT(8))
 	 * No LP_SEL function in upmu_common.c for VRTC.
 	 */
-	MT6320_REG_FIXED_NOLP("ldo_vrtc", VRTC, 0x043A, 8, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_vrtc", VRTC, 0x043A, 8, 2800000),
 
 	/*
 	 * VAST  MT6168  0.9-1.2 V  (DIGLDO_CON20=0x0444, EN=BIT(12))
