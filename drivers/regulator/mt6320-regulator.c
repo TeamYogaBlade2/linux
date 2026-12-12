@@ -11,6 +11,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/slab.h>
 #include <linux/mfd/mt6397/core.h>
 #include <linux/mfd/mt6320/registers.h>
 #include <linux/regulator/driver.h>
@@ -576,7 +577,7 @@ static const struct regulator_ops mt6320_volt_fixed_no_mode_ops = {
 };
 
 /* The array is indexed by id (MT6320_ID_XXX) */
-static struct mt6320_regulator_info mt6320_regulators[] = {
+static const struct mt6320_regulator_info mt6320_regulators[] = {
 	/*
 	 * BUCKs
 	 * -----
@@ -764,25 +765,26 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 		0x0444, 12, 0x0444, 0x3 << 13),
 };
 
-static int mt6320_set_buck_vosel_reg(struct platform_device *pdev)
+static int mt6320_set_buck_vosel_reg(struct platform_device *pdev,
+				     struct mt6320_regulator_info *regulators)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
 	int i;
 	u32 regval;
 
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
-		if (mt6320_regulators[i].vselctrl_reg) {
+		if (regulators[i].vselctrl_reg) {
 			if (regmap_read(mt6320->regmap,
-				mt6320_regulators[i].vselctrl_reg,
+				regulators[i].vselctrl_reg,
 				&regval) < 0) {
 				dev_err(&pdev->dev,
 					"Failed to read buck ctrl\n");
 				return -EIO;
 			}
 
-			if (regval & mt6320_regulators[i].vselctrl_mask) {
-				mt6320_regulators[i].desc.vsel_reg =
-					mt6320_regulators[i].vselon_reg;
+			if (regval & regulators[i].vselctrl_mask) {
+				regulators[i].desc.vsel_reg =
+					regulators[i].vselon_reg;
 			}
 		}
 	}
@@ -795,11 +797,17 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
 	struct regulator_config config = {};
 	struct regulator_dev *rdev;
+	struct mt6320_regulator_info *regulators;
 	int i;
 	u32 reg_value;
 
+	regulators = devm_kmemdup(&pdev->dev, mt6320_regulators,
+				  sizeof(mt6320_regulators), GFP_KERNEL);
+	if (!regulators)
+		return -ENOMEM;
+
 	/* Query buck controller to select activated voltage register part */
-	if (mt6320_set_buck_vosel_reg(pdev))
+	if (mt6320_set_buck_vosel_reg(pdev, regulators))
 		return -EIO;
 
 	/* Read PMIC chip revision */
@@ -811,13 +819,13 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
 		config.dev = &pdev->dev;
-		config.driver_data = &mt6320_regulators[i];
+		config.driver_data = &regulators[i];
 		config.regmap = mt6320->regmap;
 		rdev = devm_regulator_register(&pdev->dev,
-				&mt6320_regulators[i].desc, &config);
+				&regulators[i].desc, &config);
 		if (IS_ERR(rdev)) {
 			dev_err(&pdev->dev, "failed to register %s\n",
-				mt6320_regulators[i].desc.name);
+				regulators[i].desc.name);
 			return PTR_ERR(rdev);
 		}
 	}
