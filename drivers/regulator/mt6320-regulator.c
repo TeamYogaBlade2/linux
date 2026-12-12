@@ -348,13 +348,15 @@ static const unsigned int ldo_volt_table4[] = {
 };
 
 /*
- * ldo_volt_table5: VRF28_1, VRF28_2, VTCXO_2  — vosel BIT(3)
- *   Real: VRF28_1=2800, VRF28_2=1800, VTCXO_2=2800 mV
- *   Note: datasheet lists VRF28_1/2 output as 2.85 V; downstream and real
- *   hardware show 2800 mV for vosel=1. Using 2850 mV as per datasheet spec.
+ * VRF28_1 / VRF28_2: selector BIT(3), 1.8/2.85 V.
  */
-static const unsigned int ldo_volt_table5[] = {
+static const unsigned int ldo_vrf28_voltages[] = {
 	1800000, 2850000,
+};
+
+/* VTCXO_2: selector BIT(3), 1.8/2.8 V. */
+static const unsigned int ldo_vtcxo_2_voltages[] = {
+	1800000, 2800000,
 };
 
 /*
@@ -650,7 +652,7 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 
 	/* VRF28_1  MDSYS  1.8/2.85 V  (ANALDO_CON0=0x0400, EN=BIT(12)) */
-	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_volt_table5,
+	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_vrf28_voltages,
 		0x0400, 12, 0x0412, BIT(3)),
 
 	/*
@@ -672,11 +674,11 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 		0x0408, 15, 0x0414, 0x3 << 6),
 
 	/* VRF28_2  General  1.8/2.85 V  (ANALDO_CON13=0x041A, EN=BIT(12)) */
-	MT6320_LDO_NOMODE("ldo_vrf28_2", VRF28_2, ldo_volt_table5,
+	MT6320_LDO_NOMODE("ldo_vrf28_2", VRF28_2, ldo_vrf28_voltages,
 		0x041A, 12, 0x0418, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
-	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_volt_table5,
+	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
 		0x041C, 10, 0x0416, BIT(3)),
 
 	/*
