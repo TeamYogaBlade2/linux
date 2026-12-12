@@ -592,41 +592,47 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 	/* VPROC  CPU  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vproc", VPROC, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x0214,        /* CON7: enable + status */
-		0x0218, 0x7f,  /* CON9: vosel_sw */
-		0x021A,        /* CON10: voselon */
-		0x0210,        /* CON5: vselctrl */
-		0x020A),       /* CON2: modeset */
+		MT6320_VPROC_CON7,
+		MT6320_VPROC_CON9, 0x7f,
+		MT6320_VPROC_CON10,
+		MT6320_VPROC_CON5,
+		MT6320_VPROC_CON2),
 
 	/* VSRAM  Memory  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vsram", VSRAM, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x023A, 0x023E, 0x7f, 0x0240, 0x0236, 0x0230),
+		MT6320_VSRAM_CON7, MT6320_VSRAM_CON9, 0x7f,
+		MT6320_VSRAM_CON10, MT6320_VSRAM_CON5, MT6320_VSRAM_CON2),
 
 	/* VCORE  MDSYS/Infra  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vcore", VCORE, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x0266, 0x026A, 0x7f, 0x026C, 0x0262, 0x025C),
+		MT6320_VCORE_CON7, MT6320_VCORE_CON9, 0x7f,
+		MT6320_VCORE_CON10, MT6320_VCORE_CON5, MT6320_VCORE_CON2),
 
 	/* VM  1.2-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vm", VM, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x028C, 0x0290, 0x7f, 0x0292, 0x0288, 0x0282),
+		MT6320_VM_CON7, MT6320_VM_CON9, 0x7f,
+		MT6320_VM_CON10, MT6320_VM_CON5, MT6320_VM_CON2),
 
 	/* VIO18  IO App.  1.5-2.12 V  (20 mV/step, mask=0x1F, real: vosel=0x0F=1800 mV) */
 	MT6320_BUCK("buck_vio18", VIO18, 1500000, 2120000, 20000,
 		buck_volt_range3,
-		0x030E, 0x0312, 0x1f, 0x0314, 0x030A, 0x0304),
+		MT6320_VIO18_CON7, MT6320_VIO18_CON9, 0x1f,
+		MT6320_VIO18_CON10, MT6320_VIO18_CON5, MT6320_VIO18_CON2),
 
 	/* VPA  3GPA  0.5-3.65 V  (50 mV/step, mask=0x3F) */
 	MT6320_BUCK("buck_vpa", VPA, 500000, 3650000, 50000,
 		buck_volt_range2,
-		0x0334, 0x0338, 0x3f, 0x033A, 0x0330, 0x032A),
+		MT6320_VPA_CON7, MT6320_VPA_CON9, 0x3f,
+		MT6320_VPA_CON10, MT6320_VPA_CON5, MT6320_VPA_CON2),
 
 	/* VRF18  1st RF  1.825 V nominal  (25 mV/step, mask=0x1F, vosel=0x1F=1825 mV) */
 	MT6320_BUCK("buck_vrf18", VRF18, 1050000, 1825000, 25000,
 		buck_volt_range4,
-		0x035E, 0x0362, 0x1f, 0x0364, 0x035A, 0x0354),
+		MT6320_VRF18_CON7, MT6320_VRF18_CON9, 0x1f,
+		MT6320_VRF18_CON10, MT6320_VRF18_CON5, MT6320_VRF18_CON2),
 
 	/*
 	 * VRF18_2  2nd RF / GPU OD  (25 mV/step, mask=0x1F)
@@ -636,7 +642,9 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 	MT6320_BUCK("buck_vrf18_2", VRF18_2, 1050000, 1825000, 25000,
 		buck_volt_range4,
-		0x0388, 0x038C, 0x1f, 0x038E, 0x0384, 0x037E),
+		MT6320_VRF18_2_CON7, MT6320_VRF18_2_CON9, 0x1f,
+		MT6320_VRF18_2_CON10, MT6320_VRF18_2_CON5,
+		MT6320_VRF18_2_CON2),
 
 	/*
 	 * Analog LDOs
@@ -654,33 +662,34 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 
 	/* VRF28_1  MDSYS  1.8/2.85 V  (ANALDO_CON0=0x0400, EN=BIT(12)) */
 	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_vrf28_voltages,
-		0x0400, 12, 0x0412, BIT(3)),
+		MT6320_ANALDO_CON0, 12, MT6320_ANALDO_CON9, BIT(3)),
 
 	/*
 	 * VTCXO_1  MDSYS  2.8 V fixed  (ANALDO_CON1=0x0402, EN=BIT(10))
 	 * VTCXO is managed by the RTC/power-on sequence and is intentionally
 	 * not exposed through the generic regulator mode API.
 	 */
-	MT6320_REG_FIXED_NOMODE("ldo_vtcxo", VTCXO, 0x0402, 10, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_vtcxo", VTCXO,
+		MT6320_ANALDO_CON1, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
 	MT6320_LDO("ldo_va", VA, ldo_volt_table6,
-		0x0404, 14, 0x0410, BIT(6)),
+		MT6320_ANALDO_CON2, 14, MT6320_ANALDO_CON8, BIT(6)),
 
 	/* VA28  2.8 V fixed  (ANALDO_CON3=0x0406, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_va28", VA28, 0x0406, 14, 2800000),
+	MT6320_REG_FIXED("ldo_va28", VA28, MT6320_ANALDO_CON3, 14, 2800000),
 
 	/* VCAMA  1.5/1.8/2.5/2.8 V  (ANALDO_CON4=0x0408, EN=BIT(15)) */
 	MT6320_LDO_NOMODE("ldo_vcama", VCAMA, ldo_volt_table7,
-		0x0408, 15, 0x0414, 0x3 << 6),
+		MT6320_ANALDO_CON4, 15, MT6320_ANALDO_CON10, 0x3 << 6),
 
 	/* VRF28_2  General  1.8/2.85 V  (ANALDO_CON13=0x041A, EN=BIT(12)) */
 	MT6320_LDO_NOMODE("ldo_vrf28_2", VRF28_2, ldo_vrf28_voltages,
-		0x041A, 12, 0x0418, BIT(3)),
+		MT6320_ANALDO_CON13, 12, MT6320_ANALDO_CON12, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
 	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
-		0x041C, 10, 0x0416, BIT(3)),
+		MT6320_ANALDO_CON14, 10, MT6320_ANALDO_CON11, BIT(3)),
 
 	/*
 	 * Digital LDOs
@@ -693,68 +702,69 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 
 	/* VIO28  2.8 V fixed  (DIGLDO_CON0=0x0420, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_vio28", VIO28, 0x0420, 14, 2800000),
+	MT6320_REG_FIXED("ldo_vio28", VIO28, MT6320_DIGLDO_CON0, 14, 2800000),
 
 	/* VUSB  3.3 V fixed  (DIGLDO_CON2=0x0422, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_vusb", VUSB, 0x0422, 14, 3300000),
+	MT6320_REG_FIXED("ldo_vusb", VUSB, MT6320_DIGLDO_CON2, 14, 3300000),
 
 	/* VMC1  T-Card  1.8/3.3 V  (DIGLDO_CON3=0x0424, EN=BIT(12)) */
 	MT6320_LDO("ldo_vmc1", VMC1, ldo_volt_table1,
-		0x0424, 12, 0x044A, BIT(4)),
+		MT6320_DIGLDO_CON3, 12, MT6320_DIGLDO_CON24, BIT(4)),
 
 	/* VMCH1  T-Card  3.0/3.3 V  (DIGLDO_CON5=0x0426, EN=BIT(14)) */
 	MT6320_LDO("ldo_vmch1", VMCH1, ldo_volt_table2,
-		0x0426, 14, 0x044C, BIT(7)),
+		MT6320_DIGLDO_CON5, 14, MT6320_DIGLDO_CON26, BIT(7)),
 
 	/* VEMC_3V3  eMMC Core  3.0/3.3 V  (DIGLDO_CON6=0x0428, EN=BIT(14)) */
 	MT6320_LDO("ldo_vemc_3v3", VEMC_3V3, ldo_volt_table2,
-		0x0428, 14, 0x044E, BIT(7)),
+		MT6320_DIGLDO_CON6, 14, MT6320_DIGLDO_CON27, BIT(7)),
 
 	/* VEMC_1V8  eMMC  1.2-3.3 V  (DIGLDO_CON37=0x0462, EN=BIT(14)) */
 	MT6320_LDO("ldo_vemc_1v8", VEMC_1V8, ldo_volt_table3,
-		0x0462, 14, 0x0464, 0x7 << 5),
+		MT6320_DIGLDO_CON37, 14, MT6320_DIGLDO_CON38, 0x7 << 5),
 
 	/* VGP1  VCAMD  1.2-3.3 V  (DIGLDO_CON7=0x042A, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp1", VGP1, ldo_volt_table3,
-		0x042A, 15, 0x0450, 0x7 << 5),
+		MT6320_DIGLDO_CON7, 15, MT6320_DIGLDO_CON28, 0x7 << 5),
 
 	/* VGP2  VCAM_IO  1.2-3.3 V  (DIGLDO_CON8=0x042C, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp2", VGP2, ldo_volt_table3,
-		0x042C, 15, 0x0452, 0x7 << 5),
+		MT6320_DIGLDO_CON8, 15, MT6320_DIGLDO_CON29, 0x7 << 5),
 
 	/* VGP3  VCAM_AF  1.2-3.3 V  (DIGLDO_CON9=0x042E, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp3", VGP3, ldo_volt_table3,
-		0x042E, 15, 0x0454, 0x7 << 5),
+		MT6320_DIGLDO_CON9, 15, MT6320_DIGLDO_CON30, 0x7 << 5),
 
 	/* VGP4  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON10=0x0430, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp4", VGP4, ldo_volt_table3,
-		0x0430, 15, 0x0456, 0x7 << 5),
+		MT6320_DIGLDO_CON10, 15, MT6320_DIGLDO_CON31, 0x7 << 5),
 
 	/* VGP5  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON11=0x0432, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp5", VGP5, ldo_volt_table3,
-		0x0432, 15, 0x0458, 0x7 << 5),
+		MT6320_DIGLDO_CON11, 15, MT6320_DIGLDO_CON32, 0x7 << 5),
 
 	/* VGP6  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON12=0x0434, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp6", VGP6, ldo_volt_table3,
-		0x0434, 15, 0x045A, 0x7 << 5),
+		MT6320_DIGLDO_CON12, 15, MT6320_DIGLDO_CON33, 0x7 << 5),
 
 	/* VSIM1  1.2-3.3 V  (DIGLDO_CON13=0x0436, EN=BIT(15)) */
 	MT6320_LDO("ldo_vsim1", VSIM1, ldo_volt_table3,
-		0x0436, 15, 0x045C, 0x7 << 5),
+		MT6320_DIGLDO_CON13, 15, MT6320_DIGLDO_CON34, 0x7 << 5),
 
 	/* VSIM2  1.2-3.3 V  (DIGLDO_CON14=0x0438, EN=BIT(15)) */
 	MT6320_LDO("ldo_vsim2", VSIM2, ldo_volt_table3,
-		0x0438, 15, 0x045E, 0x7 << 5),
+		MT6320_DIGLDO_CON14, 15, MT6320_DIGLDO_CON35, 0x7 << 5),
 
 	/* VIBR  Vibrator  1.2-3.3 V  (DIGLDO_CON39=0x0466, EN=BIT(15)) */
 	MT6320_LDO("ldo_vibr", VIBR, ldo_volt_table3,
-		0x0466, 15, 0x0468, 0x7 << 5),
+		MT6320_DIGLDO_CON39, 15, MT6320_DIGLDO_CON40, 0x7 << 5),
 
 	/*
 	 * VRTC  RTC Block  2.8 V fixed  (DIGLDO_CON15=0x043A, EN=BIT(8))
 	 * No LP_SEL function in upmu_common.c for VRTC.
 	 */
-	MT6320_REG_FIXED_NOMODE("ldo_vrtc", VRTC, 0x043A, 8, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_vrtc", VRTC,
+		MT6320_DIGLDO_CON15, 8, 2800000),
 
 	/*
 	 * VAST  MT6168  0.9-1.2 V  (DIGLDO_CON20=0x0444, EN=BIT(12))
@@ -762,7 +772,7 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 	 * LP_SEL=BIT(0) also in DIGLDO_CON20.
 	 */
 	MT6320_LDO("ldo_vast", VAST, ldo_volt_table4,
-		0x0444, 12, 0x0444, 0x3 << 13),
+		MT6320_DIGLDO_CON20, 12, MT6320_DIGLDO_CON20, 0x3 << 13),
 };
 
 static int mt6320_set_buck_vosel_reg(struct platform_device *pdev,
