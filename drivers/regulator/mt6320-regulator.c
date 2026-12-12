@@ -2,7 +2,7 @@
 /*
  * Copyright (c) 2026 Akari Tsuyukusa <akkun11.open@gmail.com>
  *
- * based on mt6320-regulator.c
+ * based on mt6323-regulator.c
  *     Copyright (c) 2016 MediaTek Inc.
  *     Author: Chen Zhong <chen.zhong@mediatek.com>
  */
