@@ -28,7 +28,7 @@
  *     0 = Software control
  *     1 = SRCLKEN control
  *
- * LP_SEL is deliberately not modified by set_mode().
+ * Mode callbacks only operate when LP_SEL selects software control.
  */
 #define MT6320_LDO_MODE_NORMAL	0
 #define MT6320_LDO_MODE_LP	1
@@ -66,6 +66,7 @@ struct mt6320_regulator_info {
 	u32 vselctrl_mask;
 	u32 modeset_reg;
 	u32 modeset_mask;
+	u32 lp_sel_mask;
 };
 
 struct mt6320_regulator_status {
@@ -192,6 +193,7 @@ mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
 	},								\
 	.modeset_reg = enreg,						\
 	.modeset_mask = BIT(1),					\
+	.lp_sel_mask = BIT(0),						\
 }
 
 /*
@@ -237,6 +239,7 @@ mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
 	},								\
 	.modeset_reg = enreg,						\
 	.modeset_mask = BIT(1),					\
+	.lp_sel_mask = BIT(0),						\
 }
 
 #define MT6320_REG_FIXED_NOMODE(match, vreg, enreg, enbit, volt)	\
@@ -459,10 +462,11 @@ static unsigned int mt6320_buck_get_mode(struct regulator_dev *rdev)
 
 static int mt6320_ldo_set_mode(struct regulator_dev *rdev, unsigned int mode)
 {
-	int ret, val = 0;
+	unsigned int val, regval;
+	int ret;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	if (!info->modeset_mask) {
+	if (!info->modeset_mask || !info->lp_sel_mask) {
 		dev_err(&rdev->dev, "regulator %s doesn't support set_mode\n",
 			info->desc.name);
 		return -EINVAL;
@@ -479,39 +483,42 @@ static int mt6320_ldo_set_mode(struct regulator_dev *rdev, unsigned int mode)
 		return -EINVAL;
 	}
 
+	ret = regmap_read(rdev->regmap, info->modeset_reg, &regval);
+	if (ret)
+		return ret;
+
+	if (regval & info->lp_sel_mask)
+		return -EBUSY;
+
 	val <<= ffs(info->modeset_mask) - 1;
 
-	ret = regmap_update_bits(rdev->regmap, info->modeset_reg,
-				 info->modeset_mask, val);
-	return ret;
+	return regmap_update_bits(rdev->regmap, info->modeset_reg,
+				  info->modeset_mask, val);
 }
 
 static unsigned int mt6320_ldo_get_mode(struct regulator_dev *rdev)
 {
 	unsigned int val;
-	unsigned int mode;
 	int ret;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	if (!info->modeset_mask) {
+	if (!info->modeset_mask || !info->lp_sel_mask) {
 		dev_err(&rdev->dev, "regulator %s doesn't support get_mode\n",
 			info->desc.name);
 		return -EINVAL;
 	}
 
 	ret = regmap_read(rdev->regmap, info->modeset_reg, &val);
-	if (ret < 0)
+	if (ret)
 		return ret;
+
+	if (val & info->lp_sel_mask)
+		return -EBUSY;
 
 	val &= info->modeset_mask;
 	val >>= ffs(info->modeset_mask) - 1;
 
-	if (val & 0x1)
-		mode = REGULATOR_MODE_STANDBY;
-	else
-		mode = REGULATOR_MODE_NORMAL;
-
-	return mode;
+	return val ? REGULATOR_MODE_STANDBY : REGULATOR_MODE_NORMAL;
 }
 
 static const struct regulator_ops mt6320_volt_range_ops = {
@@ -669,11 +676,12 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 		MT6320_ANALDO_CON1, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
-	MT6320_LDO("ldo_va", VA, ldo_volt_table6,
+	MT6320_LDO_NOMODE("ldo_va", VA, ldo_volt_table6,
 		MT6320_ANALDO_CON2, 14, MT6320_ANALDO_CON8, BIT(6)),
 
 	/* VA28  2.8 V fixed  (ANALDO_CON3=0x0406, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_va28", VA28, MT6320_ANALDO_CON3, 14, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_va28", VA28,
+		MT6320_ANALDO_CON3, 14, 2800000),
 
 	/* VCAMA  1.5/1.8/2.5/2.8 V  (ANALDO_CON4=0x0408, EN=BIT(15)) */
 	MT6320_LDO_NOMODE("ldo_vcama", VCAMA, ldo_volt_table7,
@@ -684,7 +692,7 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 		MT6320_ANALDO_CON13, 12, MT6320_ANALDO_CON12, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
-	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
+	MT6320_LDO_NOMODE("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
 		MT6320_ANALDO_CON14, 10, MT6320_ANALDO_CON11, BIT(3)),
 
 	/*
