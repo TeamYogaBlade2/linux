@@ -62,12 +62,60 @@
  */
 struct mt6320_regulator_info {
 	struct regulator_desc desc;
-	u32 qi;
 	u32 vselon_reg;
 	u32 vselctrl_reg;
 	u32 vselctrl_mask;
 	u32 modeset_reg;
 	u32 modeset_mask;
+};
+
+struct mt6320_regulator_status {
+	u32 reg;
+	u32 mask;
+};
+
+/*
+ * LDO output-enable status is read from STATUS0/STATUS1, not necessarily
+ * from the regulator's enable register.
+ *
+ * BUCKs retain their QI status readback in CON7.
+ */
+static const struct mt6320_regulator_status
+mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = { MT6320_VPROC_CON7, BIT(13) },
+	[MT6320_ID_VSRAM] = { MT6320_VSRAM_CON7, BIT(13) },
+	[MT6320_ID_VCORE] = { MT6320_VCORE_CON7, BIT(13) },
+	[MT6320_ID_VM] = { MT6320_VM_CON7, BIT(13) },
+	[MT6320_ID_VIO18] = { MT6320_VIO18_CON7, BIT(13) },
+	[MT6320_ID_VPA] = { MT6320_VPA_CON7, BIT(13) },
+	[MT6320_ID_VRF18] = { MT6320_VRF18_CON7, BIT(13) },
+	[MT6320_ID_VRF18_2] = { MT6320_VRF18_2_CON7, BIT(13) },
+
+	[MT6320_ID_VIO28] = { MT6320_STATUS1, BIT(2) },
+	[MT6320_ID_VUSB] = { MT6320_STATUS0, BIT(8) },
+	[MT6320_ID_VMC1] = { MT6320_STATUS1, BIT(1) },
+	[MT6320_ID_VMCH1] = { MT6320_STATUS1, BIT(0) },
+	[MT6320_ID_VEMC_3V3] = { MT6320_STATUS1, BIT(10) },
+	[MT6320_ID_VEMC_1V8] = { MT6320_STATUS1, BIT(11) },
+	[MT6320_ID_VGP1] = { MT6320_STATUS1, BIT(9) },
+	[MT6320_ID_VGP2] = { MT6320_STATUS1, BIT(8) },
+	[MT6320_ID_VGP3] = { MT6320_STATUS1, BIT(7) },
+	[MT6320_ID_VGP4] = { MT6320_STATUS1, BIT(6) },
+	[MT6320_ID_VGP5] = { MT6320_STATUS1, BIT(5) },
+	[MT6320_ID_VGP6] = { MT6320_STATUS1, BIT(4) },
+	[MT6320_ID_VSIM1] = { MT6320_STATUS0, BIT(12) },
+	[MT6320_ID_VSIM2] = { MT6320_STATUS0, BIT(11) },
+	[MT6320_ID_VIBR] = { MT6320_STATUS1, BIT(3) },
+	[MT6320_ID_VRTC] = { MT6320_STATUS0, BIT(15) },
+	[MT6320_ID_VAST] = { MT6320_STATUS1, BIT(14) },
+
+	[MT6320_ID_VRF28] = { MT6320_STATUS0, BIT(13) },
+	[MT6320_ID_VRF28_2] = { MT6320_STATUS0, BIT(14) },
+	[MT6320_ID_VTCXO] = { MT6320_STATUS0, BIT(9) },
+	[MT6320_ID_VTCXO_2] = { MT6320_STATUS0, BIT(10) },
+	[MT6320_ID_VA] = { MT6320_STATUS1, BIT(13) },
+	[MT6320_ID_VA28] = { MT6320_STATUS1, BIT(15) },
+	[MT6320_ID_VCAMA] = { MT6320_STATUS1, BIT(12) },
 };
 
 /*
@@ -116,7 +164,6 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(0),					\
 		.of_map_mode = mt6320_map_mode,				\
 	},								\
-	.qi = BIT(13),							\
 	.vselon_reg = voselon,						\
 	.vselctrl_reg = vosel_ctrl,					\
 	.vselctrl_mask = BIT(1),					\
@@ -146,7 +193,6 @@ struct mt6320_regulator_info {
 		.enable_reg = enreg,					\
 		.enable_mask = BIT(enbit),				\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
 	.modeset_mask = BIT(1),					\
 }
@@ -171,7 +217,6 @@ struct mt6320_regulator_info {
 		.enable_reg = enreg,					\
 		.enable_mask = BIT(enbit),				\
 	},								\
-	.qi = BIT(15),							\
 }
 
 /*
@@ -193,7 +238,6 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(enbit),				\
 		.min_uV = volt,						\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
 	.modeset_mask = BIT(1),					\
 }
@@ -212,7 +256,6 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(enbit),				\
 		.min_uV = volt,						\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = 0,						\
 	.modeset_mask = 0,						\
 }
@@ -332,17 +375,26 @@ static const unsigned int ldo_volt_table7[] = {
 
 static int mt6320_get_status(struct regulator_dev *rdev)
 {
+	const struct mt6320_regulator_status *status;
 	int ret;
 	u32 regval;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	ret = regmap_read(rdev->regmap, info->desc.enable_reg, &regval);
+	if (info->desc.id >= ARRAY_SIZE(mt6320_regulator_statuses))
+		return -EINVAL;
+
+	status = &mt6320_regulator_statuses[info->desc.id];
+	if (!status->mask)
+		return -EINVAL;
+
+	ret = regmap_read(rdev->regmap, status->reg, &regval);
 	if (ret != 0) {
-		dev_err(&rdev->dev, "Failed to get enable reg: %d\n", ret);
+		dev_err(&rdev->dev, "Failed to read status register: %d\n", ret);
 		return ret;
 	}
 
-	return (regval & info->qi) ? REGULATOR_STATUS_ON : REGULATOR_STATUS_OFF;
+	return (regval & status->mask) ?
+		REGULATOR_STATUS_ON : REGULATOR_STATUS_OFF;
 }
 
 static unsigned int mt6320_map_mode(unsigned int mode)
