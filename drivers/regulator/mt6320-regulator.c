@@ -21,7 +21,8 @@
 
 /*
  * LDO low-power control:
- *   LP_MODE_SET (BIT(1)): software low-power mode setting
+ *   LP_MODE_SET (digital LDOs) / LP_SET (analog LDOs), BIT(1):
+ *     software low-power mode setting
  *     0 = Normal
  *     1 = Low-power
  *   LP_SEL (BIT(0)): selects the control source
@@ -141,6 +142,7 @@ mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
 	[MT6320_ID_VRF18_2] = { MT6320_VRF18_2_CON5, BIT(0) },
 
 	[MT6320_ID_VRF28] = { MT6320_ANALDO_CON0, BIT(14) },
+	[MT6320_ID_VRF28_2] = { MT6320_ANALDO_CON13, BIT(14) },
 	[MT6320_ID_VTCXO] = { MT6320_ANALDO_CON1, BIT(11) },
 	[MT6320_ID_VTCXO_2] = { MT6320_ANALDO_CON14, BIT(11) },
 
@@ -717,7 +719,7 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 		MT6320_VCORE_CON7, MT6320_VCORE_CON9, 0x7f,
 		MT6320_VCORE_CON10, MT6320_VCORE_CON5, MT6320_VCORE_CON2),
 
-	/* VM  1.2-1.493 V  (6.25 mV/step, mask=0x7F) */
+	/* VM  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vm", VM, 700000, 1493750, 6250,
 		buck_volt_range1,
 		MT6320_VM_CON7, MT6320_VM_CON9, 0x7f,
@@ -780,11 +782,11 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 		MT6320_ANALDO_CON1, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
-	MT6320_LDO_NOMODE("ldo_va", VA, ldo_volt_table6,
+	MT6320_LDO("ldo_va", VA, ldo_volt_table6,
 		MT6320_ANALDO_CON2, 14, MT6320_ANALDO_CON8, BIT(6)),
 
 	/* VA28  2.8 V fixed  (ANALDO_CON3=0x0406, EN=BIT(14)) */
-	MT6320_REG_FIXED_NOMODE("ldo_va28", VA28,
+	MT6320_REG_FIXED("ldo_va28", VA28,
 		MT6320_ANALDO_CON3, 14, 2800000),
 
 	/* VCAMA  1.5/1.8/2.5/2.8 V  (ANALDO_CON4=0x0408, EN=BIT(15)) */
@@ -796,7 +798,7 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 		MT6320_ANALDO_CON13, 12, MT6320_ANALDO_CON12, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
-	MT6320_LDO_NOMODE("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
+	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
 		MT6320_ANALDO_CON14, 10, MT6320_ANALDO_CON11, BIT(3)),
 
 	/*
