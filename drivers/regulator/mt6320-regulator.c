@@ -773,12 +773,8 @@ static const struct mt6320_regulator_info mt6320_regulators[] = {
 	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_vrf28_voltages,
 		MT6320_ANALDO_CON0, 12, MT6320_ANALDO_CON9, BIT(3)),
 
-	/*
-	 * VTCXO_1  MDSYS  2.8 V fixed  (ANALDO_CON1=0x0402, EN=BIT(10))
-	 * VTCXO is managed by the RTC/power-on sequence and is intentionally
-	 * not exposed through the generic regulator mode API.
-	 */
-	MT6320_REG_FIXED_NOMODE("ldo_vtcxo", VTCXO,
+	/* VTCXO_1  MDSYS  2.8 V fixed (ANALDO_CON1=0x0402, EN=BIT(10)) */
+	MT6320_REG_FIXED("ldo_vtcxo", VTCXO,
 		MT6320_ANALDO_CON1, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
