@@ -559,6 +559,18 @@ static int mt6320_is_enabled(struct regulator_dev *rdev)
 	return regulator_is_enabled_regmap(rdev);
 }
 
+static int mt6320_buck_set_voltage_sel(struct regulator_dev *rdev,
+				       unsigned int sel)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+
+	/* VSRAM is a hardware-tracked follower of VPROC in this mode. */
+	if (info->vsram_tracking)
+		return -EBUSY;
+
+	return regulator_set_voltage_sel_regmap(rdev, sel);
+}
+
 static unsigned int mt6320_map_mode(unsigned int mode)
 {
 	switch (mode) {
@@ -724,7 +736,7 @@ static int mt6320_set_suspend_voltage(struct regulator_dev *rdev, int uV)
 static const struct regulator_ops mt6320_volt_range_ops = {
 	.list_voltage		= regulator_list_voltage_linear_range,
 	.map_voltage		= regulator_map_voltage_linear_range,
-	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
+	.set_voltage_sel	= mt6320_buck_set_voltage_sel,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
 	.enable			= mt6320_enable,
