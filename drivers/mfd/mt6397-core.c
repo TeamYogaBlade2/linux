@@ -457,6 +457,7 @@ static int mt6397_probe(struct platform_device *pdev)
 	/*
 	 * Match the TOP_CKCON1 clock setup from the downstream
 	 * pmic_low_power_setting() profile. Keep unrelated fields intact.
+	 * TODO: use CCF mt6320-clk
 	 */
 	if (pmic->chip_id == MT6320_CHIP_ID) {
 		ret = regmap_update_bits(pmic->regmap, MT6320_TOP_CKCON1,
