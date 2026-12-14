@@ -8,6 +8,7 @@
  */
 
 #include <linux/module.h>
+#include <linux/bits.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
@@ -68,6 +69,14 @@ struct mt6320_regulator_info {
 	u32 modeset_reg;
 	u32 modeset_mask;
 	u32 lp_sel_mask;
+};
+
+struct mt6320_suspend_config {
+	u32 vsel_reg;
+	u32 vsleep_reg;
+	u32 vsleep_enable_mask;
+	u32 transition_mask;
+	u32 transition_value;
 };
 
 struct mt6320_regulator_status {
@@ -155,6 +164,42 @@ mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
 	[MT6320_ID_VSIM1] = { MT6320_DIGLDO_CON44, BIT(9) },
 	[MT6320_ID_VSIM2] = { MT6320_DIGLDO_CON44, BIT(8) },
 	[MT6320_ID_VIBR] = { MT6320_DIGLDO_CON44, BIT(7) },
+};
+
+/*
+ * Sleep selector and transition controls verified against the MT6589
+ * downstream register definitions. VSRAM's sleep selector is a tracking
+ * lower bound, not an independent target voltage, so it is excluded until
+ * coupled-rail tracking is implemented.
+ */
+static const struct mt6320_suspend_config
+mt6320_suspend_configs[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = {
+		.vsel_reg = MT6320_VPROC_CON11,
+		.vsleep_reg = MT6320_VPROC_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(5, 4) | GENMASK(1, 0),
+		.transition_value = BIT(4) | GENMASK(1, 0),
+	},
+	[MT6320_ID_VCORE] = {
+		.vsel_reg = MT6320_VCORE_CON11,
+		.vsleep_reg = MT6320_VCORE_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(1, 0),
+		.transition_value = BIT(0),
+	},
+	[MT6320_ID_VM] = {
+		.vsel_reg = MT6320_VM_CON11,
+		.vsleep_reg = MT6320_VM_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(1, 0),
+		.transition_value = BIT(0),
+	},
+	[MT6320_ID_VIO18] = {
+		.vsel_reg = MT6320_VIO18_CON11,
+		.vsleep_reg = MT6320_VIO18_CON18,
+		.vsleep_enable_mask = BIT(8),
+	},
 };
 
 /*
@@ -627,6 +672,42 @@ static unsigned int mt6320_ldo_get_mode(struct regulator_dev *rdev)
 	return val ? REGULATOR_MODE_STANDBY : REGULATOR_MODE_NORMAL;
 }
 
+static int mt6320_set_suspend_voltage(struct regulator_dev *rdev, int uV)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+	const struct mt6320_suspend_config *config;
+	int selector, ret;
+
+	if (info->desc.id >= ARRAY_SIZE(mt6320_suspend_configs))
+		return -EOPNOTSUPP;
+
+	config = &mt6320_suspend_configs[info->desc.id];
+	if (!config->vsel_reg)
+		return -EOPNOTSUPP;
+
+	selector = regulator_map_voltage_linear_range(rdev, uV, uV);
+	if (selector < 0)
+		return selector;
+
+	ret = regmap_update_bits(rdev->regmap, config->vsel_reg,
+				 rdev->desc->vsel_mask, selector);
+	if (ret)
+		return ret;
+
+	if (config->transition_mask) {
+		ret = regmap_update_bits(rdev->regmap, config->vsleep_reg,
+					 config->transition_mask,
+					 config->transition_value);
+		if (ret)
+			return ret;
+	}
+
+	/* Enable sleep-voltage transition after programming its parameters. */
+	return regmap_update_bits(rdev->regmap, config->vsleep_reg,
+				  config->vsleep_enable_mask,
+				  config->vsleep_enable_mask);
+}
+
 static const struct regulator_ops mt6320_volt_range_ops = {
 	.list_voltage		= regulator_list_voltage_linear_range,
 	.map_voltage		= regulator_map_voltage_linear_range,
@@ -639,6 +720,7 @@ static const struct regulator_ops mt6320_volt_range_ops = {
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_buck_set_mode,
 	.get_mode		= mt6320_buck_get_mode,
+	.set_suspend_voltage	= mt6320_set_suspend_voltage,
 };
 
 static const struct regulator_ops mt6320_volt_table_ops = {
