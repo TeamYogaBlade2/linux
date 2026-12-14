@@ -1041,6 +1041,40 @@ static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
 					 ARRAY_SIZE(settings));
 }
 
+static int mt6320_init_burst_dlc(struct device *dev, struct regmap *regmap,
+				 unsigned int chip_id)
+{
+	static const struct mt6320_reg_setting e1_settings[] = {
+		{ MT6320_VPROC_CON5, BIT(2), BIT(2) },
+		{ MT6320_VPROC_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VCORE_CON5, BIT(2), BIT(2) },
+		{ MT6320_VCORE_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VM_CON5, BIT(2), BIT(2) },
+		{ MT6320_VM_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VPA_CON16, GENMASK(1, 0), GENMASK(1, 0) },
+		{ MT6320_VPA_CON19, BIT(0), BIT(0) },
+	};
+	static const struct mt6320_reg_setting e2_settings[] = {
+		{ MT6320_VPA_CON16, GENMASK(5, 4) | GENMASK(1, 0),
+		  GENMASK(5, 4) | GENMASK(1, 0) },
+		{ MT6320_VPA_CON19, BIT(0), BIT(0) },
+	};
+
+	if (!of_property_read_bool(dev->of_node,
+				    "mediatek,enable-static-burst-dlc"))
+		return 0;
+
+	if (chip_id == 0x1020)
+		return mt6320_apply_reg_settings(dev, regmap, e1_settings,
+						 ARRAY_SIZE(e1_settings));
+
+	if (chip_id >= 0x2020)
+		return mt6320_apply_reg_settings(dev, regmap, e2_settings,
+						 ARRAY_SIZE(e2_settings));
+
+	return -EOPNOTSUPP;
+}
+
 static int mt6320_regulator_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
@@ -1069,6 +1103,10 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 	dev_info(&pdev->dev, "Chip ID = 0x%x\n", reg_value);
 
 	ret = mt6320_init_sfchg(&pdev->dev, mt6320->regmap, reg_value);
+	if (ret)
+		return ret;
+
+	ret = mt6320_init_burst_dlc(&pdev->dev, mt6320->regmap, reg_value);
 	if (ret)
 		return ret;
 
