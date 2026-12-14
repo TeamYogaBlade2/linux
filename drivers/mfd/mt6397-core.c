@@ -31,6 +31,9 @@
 #include <linux/mfd/mt6359/registers.h>
 #include <linux/mfd/mt6397/registers.h>
 
+#define MT6320_TOP_CKCON1_LOW_POWER_MASK	0xaf20
+#define MT6320_TOP_CKCON1_LOW_POWER_VALUE	0x0f20
+
 #define MT6320_RTC_BASE		0xe000
 #define MT6320_RTC_SIZE		0x3f
 
@@ -450,6 +453,22 @@ static int mt6397_probe(struct platform_device *pdev)
 	}
 
 	pmic->chip_id = (id >> pmic_core->cid_shift) & 0xff;
+
+	/*
+	 * Match the TOP_CKCON1 clock setup from the downstream
+	 * pmic_low_power_setting() profile. Keep unrelated fields intact.
+	 */
+	if (pmic->chip_id == MT6320_CHIP_ID) {
+		ret = regmap_update_bits(pmic->regmap, MT6320_TOP_CKCON1,
+					 MT6320_TOP_CKCON1_LOW_POWER_MASK,
+					 MT6320_TOP_CKCON1_LOW_POWER_VALUE);
+		if (ret) {
+			dev_err(&pdev->dev,
+				"failed to configure PMIC clock sources: %d\n",
+				ret);
+			return ret;
+		}
+	}
 
 	platform_set_drvdata(pdev, pmic);
 
