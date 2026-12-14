@@ -991,6 +991,56 @@ static int mt6320_set_buck_vosel_reg(struct platform_device *pdev,
 	return 0;
 }
 
+struct mt6320_reg_setting {
+	u32 reg;
+	u32 mask;
+	u32 value;
+};
+
+static int mt6320_apply_reg_settings(struct device *dev, struct regmap *regmap,
+				     const struct mt6320_reg_setting *settings,
+				     size_t num_settings)
+{
+	size_t i;
+	int ret;
+
+	for (i = 0; i < num_settings; i++) {
+		ret = regmap_update_bits(regmap, settings[i].reg,
+					 settings[i].mask, settings[i].value);
+		if (ret) {
+			dev_err(dev, "failed to configure register 0x%x: %d\n",
+				settings[i].reg, ret);
+			return ret;
+		}
+	}
+
+	return 0;
+}
+
+static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
+			     unsigned int chip_id)
+{
+	static const struct mt6320_reg_setting settings[] = {
+		{ MT6320_VPROC_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
+		  BIT(15) | (0x11 << 8) | 0x23 },
+		{ MT6320_VSRAM_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
+		  BIT(15) | (0x11 << 8) | 0x23 },
+		{ MT6320_VCORE_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
+		  BIT(15) | (0x11 << 8) | 0x23 },
+		{ MT6320_VPA_CON8, BIT(15) | BIT(7), BIT(15) | BIT(7) },
+	};
+
+	if (!of_property_read_bool(dev->of_node, "mediatek,enable-sfchg"))
+		return 0;
+
+	/* The downstream profile configures these fields on E1 and E2+. */
+	if (chip_id != 0x1020 && chip_id < 0x2020)
+		return -EOPNOTSUPP;
+
+	return mt6320_apply_reg_settings(dev, regmap, settings,
+					 ARRAY_SIZE(settings));
+}
+
 static int mt6320_regulator_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
@@ -1017,6 +1067,10 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 		return ret;
 	}
 	dev_info(&pdev->dev, "Chip ID = 0x%x\n", reg_value);
+
+	ret = mt6320_init_sfchg(&pdev->dev, mt6320->regmap, reg_value);
+	if (ret)
+		return ret;
 
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
 		config.dev = &pdev->dev;

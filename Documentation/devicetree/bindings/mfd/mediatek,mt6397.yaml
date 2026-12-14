@@ -107,6 +107,14 @@ properties:
                   - mediatek,mt6366-regulator
               - const: mediatek,mt6358-regulator
 
+      mediatek,enable-sfchg:
+        type: boolean
+        description: |
+          Enable the MT6320 soft-change hardware using the fixed MT6589
+          profile (rise rate 0x11 and fall rate 0x23 for VPROC, VSRAM
+          and VCORE). This is a board power-profile setting, not a
+          generic regulator ramp-delay setting.
+
     required:
       - compatible
 
