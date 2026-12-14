@@ -123,6 +123,14 @@ properties:
           for VPROC, VCORE and VM; E2 and later configure the VPA burst
           thresholds. This does not configure runtime DLC selectors.
 
+      mediatek,vtcxo-clock-source:
+        enum:
+          - rtc32k
+          - srclken
+        description: |
+          Select the VTCXO clock-source profile. If omitted, the driver
+          leaves the setting programmed by earlier boot firmware untouched.
+
     required:
       - compatible
 

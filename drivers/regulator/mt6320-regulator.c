@@ -19,6 +19,7 @@
 #include <linux/regulator/machine.h>
 #include <linux/regulator/mt6320-regulator.h>
 #include <linux/regulator/of_regulator.h>
+#include <linux/string.h>
 
 /*
  * LDO low-power control:
@@ -1075,6 +1076,35 @@ static int mt6320_init_burst_dlc(struct device *dev, struct regmap *regmap,
 	return -EOPNOTSUPP;
 }
 
+static int mt6320_configure_vtcxo(struct device *dev, struct regmap *regmap)
+{
+	const char *source;
+	u32 mask, value;
+	int ret;
+
+	if (!of_find_property(dev->of_node, "mediatek,vtcxo-clock-source",
+			      NULL))
+		return 0;
+
+	ret = of_property_read_string(dev->of_node,
+				      "mediatek,vtcxo-clock-source", &source);
+	if (ret)
+		return ret;
+
+	if (!strcmp(source, "rtc32k")) {
+		mask = GENMASK(14, 12) | BIT(11) | BIT(1) | BIT(0);
+		value = (3 << 12) | BIT(11);
+	} else if (!strcmp(source, "srclken")) {
+		mask = BIT(11) | BIT(10) | GENMASK(6, 4) | BIT(0);
+		value = BIT(10) | (3 << 4) | BIT(0);
+	} else {
+		dev_err(dev, "invalid VTCXO clock source '%s'\n", source);
+		return -EINVAL;
+	}
+
+	return regmap_update_bits(regmap, MT6320_ANALDO_CON1, mask, value);
+}
+
 static int mt6320_regulator_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
@@ -1107,6 +1137,10 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 		return ret;
 
 	ret = mt6320_init_burst_dlc(&pdev->dev, mt6320->regmap, reg_value);
+	if (ret)
+		return ret;
+
+	ret = mt6320_configure_vtcxo(&pdev->dev, mt6320->regmap);
 	if (ret)
 		return ret;
 
