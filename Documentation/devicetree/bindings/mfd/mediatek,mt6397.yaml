@@ -127,9 +127,10 @@ properties:
         type: boolean
         description: |
           Enable the MT6589 downstream VPROC/VSRAM tracking profile. The
-          driver programs the VSRAM ON selector limits (0x38..0x58), the
-          sleep lower limit (0x38), and enables the VPROC and VSRAM ON/SLEEP
-          tracking controls. The profile is supported on E1 and E2 or later
+          driver programs the VSRAM VOSEL offset/delta (2/2), ON selector
+          limits (0x38..0x58), and sleep lower limit (0x18), then enables the
+          VPROC and VSRAM ON/SLEEP tracking controls. The profile is supported
+          on E1 and E2 or later
           silicon. Use only on boards whose power design expects this
           tracking relationship; VSRAM is not an independent suspend-voltage
           target when sleep tracking is enabled. This profile does not add

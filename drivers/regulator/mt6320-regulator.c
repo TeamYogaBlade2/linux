@@ -1062,9 +1062,14 @@ static int mt6320_configure_vproc_vsram_tracking(struct device *dev,
 {
 	static const struct mt6320_reg_setting settings[] = {
 		/* Program the tracking limits before enabling either tracker. */
-		{ MT6320_VSRAM_CON15, GENMASK(14, 8) | GENMASK(6, 0),
+		/* CON19: VOSEL offset/delta = 2/2 (low-power profile). */
+		{ MT6320_VSRAM_CON19, GENMASK(14, 8) | GENMASK(6, 0),
+		  (0x02 << 8) | 0x02 },
+		/* CON20: VOSEL_ON high/low bounds = 0x58/0x38. */
+		{ MT6320_VSRAM_CON20, GENMASK(14, 8) | GENMASK(6, 0),
 		  (0x58 << 8) | 0x38 },
-		{ MT6320_VSRAM_CON16, GENMASK(6, 0), 0x38 },
+		/* CON21: VOSEL_SLEEP lower bound = 0x18 after low-power setup. */
+		{ MT6320_VSRAM_CON21, GENMASK(6, 0), 0x18 },
 		{ MT6320_VPROC_CON5, BIT(4), BIT(4) },
 		{ MT6320_VPROC_CON5, BIT(1), BIT(1) },
 		{ MT6320_VSRAM_CON5, BIT(5) | BIT(4), BIT(5) | BIT(4) },
