@@ -170,8 +170,8 @@ mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
 /*
  * Sleep selector and transition controls verified against the MT6589
  * downstream register definitions. VSRAM's sleep selector is a tracking
- * lower bound, not an independent target voltage, so it is excluded until
- * coupled-rail tracking is implemented.
+ * lower bound, not an independent target voltage. The optional VPROC/VSRAM
+ * tracking profile programs it instead of exposing it as a separate target.
  */
 static const struct mt6320_suspend_config
 mt6320_suspend_configs[MT6320_MAX_REGULATOR] = {
@@ -1018,6 +1018,82 @@ static int mt6320_apply_reg_settings(struct device *dev, struct regmap *regmap,
 	return 0;
 }
 
+static int mt6320_prepare_tracking_vsel_on(struct device *dev,
+					   struct regmap *regmap,
+					   struct mt6320_regulator_info *info)
+{
+	u32 ctrl, selector;
+	u32 selector_reg;
+	int ret;
+
+	ret = regmap_read(regmap, info->vselctrl_reg, &ctrl);
+	if (ret)
+		return ret;
+
+	if (ctrl & info->vselctrl_mask)
+		selector_reg = info->vselon_reg;
+	else
+		selector_reg = info->desc.vsel_reg;
+
+	ret = regmap_read(regmap, selector_reg, &selector);
+	if (ret)
+		return ret;
+
+	selector &= info->desc.vsel_mask;
+	if (info->desc.id == MT6320_ID_VSRAM &&
+	    (selector < 0x38 || selector > 0x58)) {
+		dev_err(dev, "VSRAM selector 0x%x is outside tracking limits\n",
+			selector);
+		return -ERANGE;
+	}
+
+	if (selector_reg == info->vselon_reg)
+		return 0;
+
+	/* Preserve the active voltage when switching to the VOSEL_ON bank. */
+	return regmap_update_bits(regmap, info->vselon_reg,
+				  info->desc.vsel_mask, selector);
+}
+
+static int mt6320_configure_vproc_vsram_tracking(struct device *dev,
+						struct regmap *regmap,
+						unsigned int chip_id,
+						struct mt6320_regulator_info *regulators)
+{
+	static const struct mt6320_reg_setting settings[] = {
+		/* Program the tracking limits before enabling either tracker. */
+		{ MT6320_VSRAM_CON15, GENMASK(14, 8) | GENMASK(6, 0),
+		  (0x58 << 8) | 0x38 },
+		{ MT6320_VSRAM_CON16, GENMASK(6, 0), 0x38 },
+		{ MT6320_VPROC_CON5, BIT(4), BIT(4) },
+		{ MT6320_VPROC_CON5, BIT(1), BIT(1) },
+		{ MT6320_VSRAM_CON5, BIT(5) | BIT(4), BIT(5) | BIT(4) },
+		{ MT6320_VSRAM_CON5, BIT(1), BIT(1) },
+	};
+	int ret;
+
+	if (!of_property_read_bool(dev->of_node,
+				    "mediatek,enable-vproc-vsram-tracking"))
+		return 0;
+
+	/* The downstream tracking profile is defined for E1 and E2+. */
+	if (chip_id != 0x1020 && chip_id < 0x2020)
+		return -EOPNOTSUPP;
+
+	ret = mt6320_prepare_tracking_vsel_on(dev, regmap,
+					      &regulators[MT6320_ID_VPROC]);
+	if (ret)
+		return ret;
+
+	ret = mt6320_prepare_tracking_vsel_on(dev, regmap,
+					      &regulators[MT6320_ID_VSRAM]);
+	if (ret)
+		return ret;
+
+	return mt6320_apply_reg_settings(dev, regmap, settings,
+					 ARRAY_SIZE(settings));
+}
+
 static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
 			     unsigned int chip_id)
 {
@@ -1119,11 +1195,6 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 	if (!regulators)
 		return -ENOMEM;
 
-	/* Query buck controller to select activated voltage register part */
-	ret = mt6320_set_buck_vosel_reg(pdev, regulators);
-	if (ret)
-		return ret;
-
 	/* Read PMIC chip revision */
 	ret = regmap_read(mt6320->regmap, MT6320_CID, &reg_value);
 	if (ret) {
@@ -1131,6 +1202,17 @@ static int mt6320_regulator_probe(struct platform_device *pdev)
 		return ret;
 	}
 	dev_info(&pdev->dev, "Chip ID = 0x%x\n", reg_value);
+
+	ret = mt6320_configure_vproc_vsram_tracking(&pdev->dev,
+						    mt6320->regmap, reg_value,
+						    regulators);
+	if (ret)
+		return ret;
+
+	/* Read VOSEL_CTRL after the tracking profile selects the ON banks. */
+	ret = mt6320_set_buck_vosel_reg(pdev, regulators);
+	if (ret)
+		return ret;
 
 	ret = mt6320_init_sfchg(&pdev->dev, mt6320->regmap, reg_value);
 	if (ret)

@@ -123,6 +123,18 @@ properties:
           for VPROC, VCORE and VM; E2 and later configure the VPA burst
           thresholds. This does not configure runtime DLC selectors.
 
+      mediatek,enable-vproc-vsram-tracking:
+        type: boolean
+        description: |
+          Enable the MT6589 downstream VPROC/VSRAM tracking profile. The
+          driver programs the VSRAM ON selector limits (0x38..0x58), the
+          sleep lower limit (0x38), and enables the VPROC and VSRAM ON/SLEEP
+          tracking controls. The profile is supported on E1 and E2 or later
+          silicon. Use only on boards whose power design expects this
+          tracking relationship; VSRAM is not an independent suspend-voltage
+          target when sleep tracking is enabled. This profile does not add
+          software coupled-voltage arbitration for VPROC and VSRAM.
+
       mediatek,vtcxo-clock-source:
         enum:
           - rtc32k
