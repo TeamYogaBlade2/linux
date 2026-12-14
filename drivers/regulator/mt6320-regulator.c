@@ -1133,12 +1133,16 @@ static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
 			     unsigned int chip_id)
 {
 	static const struct mt6320_reg_setting settings[] = {
-		{ MT6320_VPROC_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
-		  BIT(15) | (0x11 << 8) | 0x23 },
-		{ MT6320_VSRAM_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
-		  BIT(15) | (0x11 << 8) | 0x23 },
-		{ MT6320_VCORE_CON8, BIT(15) | GENMASK(14, 8) | GENMASK(6, 0),
-		  BIT(15) | (0x11 << 8) | 0x23 },
+		/* pmic_low_power_setting() overrides the init rates with 0x08. */
+		{ MT6320_VPROC_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
+		{ MT6320_VSRAM_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
+		{ MT6320_VCORE_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
 		{ MT6320_VPA_CON8, BIT(15) | BIT(7), BIT(15) | BIT(7) },
 	};
 
