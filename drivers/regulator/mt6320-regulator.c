@@ -70,6 +70,7 @@ struct mt6320_regulator_info {
 	u32 modeset_reg;
 	u32 modeset_mask;
 	u32 lp_sel_mask;
+	bool vsram_tracking;
 };
 
 struct mt6320_suspend_config {
@@ -169,15 +170,22 @@ mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
 
 /*
  * Sleep selector and transition controls verified against the MT6589
- * downstream register definitions. VSRAM's sleep selector is a tracking
- * lower bound, not an independent target voltage. The optional VPROC/VSRAM
- * tracking profile programs it instead of exposing it as a separate target.
+ * downstream register definitions. VSRAM's sleep selector can be used as an
+ * independent suspend target unless the optional VPROC/VSRAM tracking profile
+ * is enabled, in which case it becomes a tracking lower bound.
  */
 static const struct mt6320_suspend_config
 mt6320_suspend_configs[MT6320_MAX_REGULATOR] = {
 	[MT6320_ID_VPROC] = {
 		.vsel_reg = MT6320_VPROC_CON11,
 		.vsleep_reg = MT6320_VPROC_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(5, 4) | GENMASK(1, 0),
+		.transition_value = BIT(4) | GENMASK(1, 0),
+	},
+	[MT6320_ID_VSRAM] = {
+		.vsel_reg = MT6320_VSRAM_CON11,
+		.vsleep_reg = MT6320_VSRAM_CON18,
 		.vsleep_enable_mask = BIT(8),
 		.transition_mask = GENMASK(5, 4) | GENMASK(1, 0),
 		.transition_value = BIT(4) | GENMASK(1, 0),
@@ -682,6 +690,10 @@ static int mt6320_set_suspend_voltage(struct regulator_dev *rdev, int uV)
 	if (info->desc.id >= ARRAY_SIZE(mt6320_suspend_configs))
 		return -EOPNOTSUPP;
 
+	/* The VSRAM sleep selector is a lower bound while tracking is active. */
+	if (info->vsram_tracking)
+		return -EOPNOTSUPP;
+
 	config = &mt6320_suspend_configs[info->desc.id];
 	if (!config->vsel_reg)
 		return -EOPNOTSUPP;
@@ -1095,8 +1107,14 @@ static int mt6320_configure_vproc_vsram_tracking(struct device *dev,
 	if (ret)
 		return ret;
 
-	return mt6320_apply_reg_settings(dev, regmap, settings,
-					 ARRAY_SIZE(settings));
+	ret = mt6320_apply_reg_settings(dev, regmap, settings,
+					ARRAY_SIZE(settings));
+	if (ret)
+		return ret;
+
+	regulators[MT6320_ID_VSRAM].vsram_tracking = true;
+
+	return 0;
 }
 
 static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
