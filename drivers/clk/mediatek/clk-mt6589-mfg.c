@@ -47,7 +47,7 @@ static const struct mtk_clk_desc mfg_desc = {
 
 static const struct of_device_id of_match_clk_mt6589_mfg[] = {
 	{
-		.compatible = "mediatek,mt6589-mfgsys",
+		.compatible = "mediatek,mt6589-mfgtop",
 		.data = &mfg_desc,
 	}, {
 		/* sentinel */
@@ -65,5 +65,5 @@ static struct platform_driver clk_mt6589_mfg_drv = {
 };
 module_platform_driver(clk_mt6589_mfg_drv);
 
-MODULE_DESCRIPTION("MediaTek MT6589 mfgsys clocks driver");
+MODULE_DESCRIPTION("MediaTek MT6589 MFG_TOP clocks driver");
 MODULE_LICENSE("GPL");
