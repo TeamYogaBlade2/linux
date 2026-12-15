@@ -18,7 +18,11 @@
 #include <dt-bindings/clock/mediatek,mt6589-vdecsys.h>
 #include <dt-bindings/clock/mediatek,mt6589-vencsys.h>
 #include <dt-bindings/phy/phy.h>
-#include <dt-bindings/reset/mt6589-resets.h>
+#include <dt-bindings/reset/mt6589-dispsys.h>
+#include <dt-bindings/reset/mt6589-infracfg.h>
+#include <dt-bindings/reset/mt6589-mfgtop.h>
+#include <dt-bindings/reset/mt6589-pericfg.h>
+#include <dt-bindings/reset/mt6589-wdt.h>
 #include <dt-bindings/pinctrl/mt6589-pinfunc.h>
 #include <dt-bindings/memory/mt6589-larb-port.h>
 #include <dt-bindings/power/mt6589-power.h>
