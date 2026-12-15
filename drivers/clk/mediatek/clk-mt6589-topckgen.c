@@ -8,7 +8,7 @@
 #include "clk-mtk.h"
 #include "clk-gate.h"
 
-#include <dt-bindings/clock/mediatek,mt6589-clk.h>
+#include <dt-bindings/clock/mediatek,mt6589-topckgen.h>
 
 static DEFINE_SPINLOCK(mt6589_topckgen_clk_lock);
 
