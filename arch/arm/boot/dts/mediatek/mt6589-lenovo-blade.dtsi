@@ -693,7 +693,7 @@
 };
 
 /* MT6628 shared Bluetooth/FM/GNSS transport selected by UART_RTS strap. */
-/* UART0 = UTXD3/URXD3 */
+/* UART2 = UTXD3/URXD3 */
 &uart2 {
 	status = "okay";
 	pinctrl-names = "default";
