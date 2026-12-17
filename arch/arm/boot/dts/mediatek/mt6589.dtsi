@@ -23,7 +23,7 @@
 #include <dt-bindings/reset/mediatek,mt6589-mfgtop.h>
 #include <dt-bindings/reset/mediatek,mt6589-pericfg.h>
 #include <dt-bindings/reset/mediatek,mt6589-wdt.h>
-#include <dt-bindings/pinctrl/mt6589-pinfunc.h>
+#include "mt6589-pinfunc.h"
 #include <dt-bindings/memory/mt6589-larb-port.h>
 #include <dt-bindings/power/mt6589-power.h>
 #include <dt-bindings/thermal/thermal.h>
