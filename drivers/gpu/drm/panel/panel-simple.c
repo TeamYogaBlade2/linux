@@ -5807,15 +5807,15 @@ static const struct panel_desc_dsi boe_bp101wx1_207 = {
 		.modes = &boe_bp101wx1_207_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 }, /* TODO */
+		.size = { .width = 217, .height = 136 },
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
-			.prepare = 120, /* or 120 */
+			.prepare = 120,
 			.enable = 100, /* or 0 */
 			.disable = 320,
 		},
 	},
-	.flags = MIPI_DSI_MODE_VIDEO,
+	.flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_CLOCK_NON_CONTINUOUS,
 	.format = MIPI_DSI_FMT_RGB888,
 	.lanes = 4,
 };
@@ -5867,15 +5867,15 @@ static const struct panel_desc_dsi innolux_hx8896_a01 = {
 		.modes = &innolux_hx8896_a01_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 }, /* TODO */
+		.size = { .width = 217, .height = 136 },
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
-			.prepare = 120, /* or 120 */
+			.prepare = 120,
 			.enable = 100, /* or 0 */
 			.disable = 320,
 		},
 	},
-	.flags = MIPI_DSI_MODE_VIDEO,
+	.flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_CLOCK_NON_CONTINUOUS,
 	.format = MIPI_DSI_FMT_RGB888,
 	.lanes = 4,
 };
