@@ -279,7 +279,6 @@ patternProperties:
 
 required:
   - compatible
-  - regulators
 
 additionalProperties: false
 
