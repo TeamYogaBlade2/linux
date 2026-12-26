@@ -77,8 +77,8 @@
 	 *
 	 * panel-simple cannot express the strap, so the panel is chosen here.
 	 * The compatible below selects the CMI timing; a unit with a BOE panel
-	 * needs "boe,bp101wx1-207" instead: "cmi,hx8896-a01-panel" carries
-	 * the CMI timings (76019 kHz) and "boe,bp101wx1-207" the BOE ones
+	 * needs "boe,hx8896-a01-panel" instead: "cmi,hx8896-a01-panel" carries
+	 * the CMI timings (76019 kHz) and "boe,hx8896-a01-panel" the BOE ones
 	 * (69837 kHz).  The older "innolux,hx8896-a01-panel" name still maps to
 	 * the CMI timings for compatibility.
 	 */

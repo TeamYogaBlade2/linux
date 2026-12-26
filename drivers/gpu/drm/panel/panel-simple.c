@@ -6031,7 +6031,7 @@ static const struct of_device_id dsi_of_match[] = {
 		.compatible = "auo,b080uan01",
 		.data = &auo_b080uan01
 	}, {
-		.compatible = "boe,bp101wx1-207",
+		.compatible = "boe,hx8896-a01-panel",
 		.data = &boe_hx8896_a01
 	}, {
 		.compatible = "boe,tv080wum-nl0",
