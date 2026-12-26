@@ -5790,7 +5790,7 @@ static const struct panel_desc_dsi auo_b080uan01 = {
 	.lanes = 4,
 };
 
-static const struct drm_display_mode boe_hx8896_a01_mode = {
+static const struct drm_display_mode boe_bp101wx1_207_mode = {
 	.clock		= 69837, /* 1416 * 822 * 60 / 1000 kHz */
 	.hdisplay	= 1280,
 	.hsync_start	= 1280 + 100,
@@ -5802,9 +5802,9 @@ static const struct drm_display_mode boe_hx8896_a01_mode = {
 	.vtotal		= 800 + 10 + 2 + 10,
 };
 
-static const struct panel_desc_dsi boe_hx8896_a01 = {
+static const struct panel_desc_dsi boe_bp101wx1_207 = {
 	.desc = {
-		.modes = &boe_hx8896_a01_mode,
+		.modes = &boe_bp101wx1_207_mode,
 		.num_modes = 1,
 		.bpc = 8,
 		.size = { .width = 217, .height = 136 }, /* TODO */
@@ -6001,8 +6001,8 @@ static const struct of_device_id dsi_of_match[] = {
 		.compatible = "auo,b080uan01",
 		.data = &auo_b080uan01
 	}, {
-		.compatible = "boe,hx8896-a01-panel",
-		.data = &boe_hx8896_a01
+		.compatible = "boe,bp101wx1-207",
+		.data = &boe_bp101wx1_207
 	}, {
 		.compatible = "boe,tv080wum-nl0",
 		.data = &boe_tv080wum_nl0
