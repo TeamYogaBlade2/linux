@@ -6013,7 +6013,7 @@ static const struct of_device_id dsi_of_match[] = {
 		.compatible = "boe,tv080wum-nl0",
 		.data = &boe_tv080wum_nl0
 	}, {
-		.compatible = "innolux,hx8896-a01-panel",
+		.compatible = "innolux,n101ice-g62",
 		.data = &innolux_hx8896_a01
 	}, {
 		.compatible = "lg,lh500wx1-sd03",
