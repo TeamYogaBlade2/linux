@@ -5828,10 +5828,13 @@ static const struct panel_desc_dsi boe_bp101wx1_207 = {
 		.modes = &boe_bp101wx1_207_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 }, /* TODO */
+		.size = {
+			.width = 217, /* 216.96 mm */
+			.height = 136, /* 135.6 mm */
+		},
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
-			.prepare = 120, /* or 120 */
+			.prepare = 120,
 			.enable = 100, /* or 0 */
 			.disable = 320,
 		},
@@ -5897,10 +5900,13 @@ static const struct panel_desc_dsi cmi_hx8896_a01 = {
 		.modes = &cmi_hx8896_a01_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 }, /* TODO */
+		.size = {
+			.width = 217, /* 216.96 mm */
+			.height = 136,  /* 135.6 mm */
+		},
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
-			.prepare = 120, /* or 120 */
+			.prepare = 120,
 			.enable = 100, /* or 0 */
 			.disable = 320,
 		},
@@ -6037,12 +6043,8 @@ static const struct of_device_id dsi_of_match[] = {
 		.compatible = "boe,tv080wum-nl0",
 		.data = &boe_tv080wum_nl0
 	}, {
-		.compatible = "cmi,hx8896-a01-panel",
-		.data = &cmi_hx8896_a01
-	}, {
-		/* Name used before the CMI/BOE distinction was established. */
-		.compatible = "innolux,hx8896-a01-panel",
-		.data = &cmi_hx8896_a01
+		.compatible = "innolux,n101ice-g62",
+		.data = &innolux_hx8896_a01
 	}, {
 		.compatible = "lg,lh500wx1-sd03",
 		.data = &lg_lh500wx1_sd03
