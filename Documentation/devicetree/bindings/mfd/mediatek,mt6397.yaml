@@ -107,6 +107,43 @@ properties:
                   - mediatek,mt6366-regulator
               - const: mediatek,mt6358-regulator
 
+      mediatek,enable-sfchg:
+        type: boolean
+        description: |
+          Enable the MT6320 soft-change hardware using the fixed MT6589
+          profile (rise rate 0x11 and fall rate 0x23 for VPROC, VSRAM
+          and VCORE). This is a board power-profile setting, not a
+          generic regulator ramp-delay setting.
+
+      mediatek,enable-static-burst-dlc:
+        type: boolean
+        description: |
+          Enable the static MT6320 Burst/DLC register profile used by the
+          MT6589 downstream implementation. E1 additionally enables DLC
+          for VPROC, VCORE and VM; E2 and later configure the VPA burst
+          thresholds. This does not configure runtime DLC selectors.
+
+      mediatek,enable-vproc-vsram-tracking:
+        type: boolean
+        description: |
+          Enable the MT6589 downstream VPROC/VSRAM tracking profile. The
+          driver programs the VSRAM VOSEL offset/delta (2/2), ON selector
+          limits (0x38..0x58), and sleep lower limit (0x18), then enables the
+          VPROC and VSRAM ON/SLEEP tracking controls. The profile is supported
+          on E1 and E2 or later
+          silicon. Use only on boards whose power design expects this
+          tracking relationship; VSRAM is not an independent suspend-voltage
+          target when sleep tracking is enabled. This profile does not add
+          software coupled-voltage arbitration for VPROC and VSRAM.
+
+      mediatek,vtcxo-clock-source:
+        enum:
+          - rtc32k
+          - srclken
+        description: |
+          Select the VTCXO clock-source profile. If omitted, the driver
+          leaves the setting programmed by earlier boot firmware untouched.
+
     required:
       - compatible
 

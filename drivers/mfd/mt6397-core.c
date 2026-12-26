@@ -4,12 +4,14 @@
  * Author: Flora Fu, MediaTek
  */
 
+#include <linux/bits.h>
 #include <linux/interrupt.h>
 #include <linux/ioport.h>
 #include <linux/irqdomain.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm.h>
 #include <linux/regmap.h>
 #include <linux/mfd/core.h>
 #include <linux/mfd/mt6320/core.h>
@@ -28,6 +30,9 @@
 #include <linux/mfd/mt6358/registers.h>
 #include <linux/mfd/mt6359/registers.h>
 #include <linux/mfd/mt6397/registers.h>
+
+#define MT6320_TOP_CKCON1_LOW_POWER_MASK	0xaf20
+#define MT6320_TOP_CKCON1_LOW_POWER_VALUE	0x0f20
 
 #define MT6320_RTC_BASE		0xe000
 #define MT6320_RTC_SIZE		0x3f
@@ -471,6 +476,23 @@ static int mt6397_probe(struct platform_device *pdev)
 
 	pmic->chip_id = (id >> pmic_core->cid_shift) & 0xff;
 
+	/*
+	 * Match the TOP_CKCON1 clock setup from the downstream
+	 * pmic_low_power_setting() profile. Keep unrelated fields intact.
+	 * TODO: use CCF mt6320-clk
+	 */
+	if (pmic->chip_id == MT6320_CHIP_ID) {
+		ret = regmap_update_bits(pmic->regmap, MT6320_TOP_CKCON1,
+					 MT6320_TOP_CKCON1_LOW_POWER_MASK,
+					 MT6320_TOP_CKCON1_LOW_POWER_VALUE);
+		if (ret) {
+			dev_err(&pdev->dev,
+				"failed to configure PMIC clock sources: %d\n",
+				ret);
+			return ret;
+		}
+	}
+
 	platform_set_drvdata(pdev, pmic);
 
 	pmic->irq = platform_get_irq(pdev, 0);
@@ -491,6 +513,70 @@ static int mt6397_probe(struct platform_device *pdev)
 
 	return ret;
 }
+
+#ifdef CONFIG_PM_SLEEP
+#define MT6320_TOP_CKPDN_SLEEP_MASK	(BIT(15) | BIT(4) | BIT(3))
+
+static int mt6320_pmic_suspend(struct device *dev)
+{
+	struct mt6397_chip *chip = dev_get_drvdata(dev);
+	int ret, restore_ret;
+
+	if (chip->chip_id != MT6320_CHIP_ID)
+		return 0;
+
+	/* Disable VPROC voltage transitions before entering sleep. */
+	ret = regmap_update_bits(chip->regmap, MT6320_VPROC_CON18,
+				 GENMASK(5, 4), 0);
+	if (ret)
+		return ret;
+
+	/* Gate STRUP_6M, PCHR_32K and RTC_32K clocks as in downstream. */
+	ret = regmap_update_bits(chip->regmap, MT6320_TOP_CKPDN,
+				 MT6320_TOP_CKPDN_SLEEP_MASK,
+				 MT6320_TOP_CKPDN_SLEEP_MASK);
+	if (ret) {
+		restore_ret = regmap_update_bits(chip->regmap,
+						 MT6320_VPROC_CON18,
+						 GENMASK(5, 4), BIT(4));
+		if (restore_ret)
+			dev_err(dev,
+				"failed to restore VPROC transition control: %d\n",
+				restore_ret);
+	}
+
+	return ret;
+}
+
+static int mt6320_pmic_resume(struct device *dev)
+{
+	struct mt6397_chip *chip = dev_get_drvdata(dev);
+	int ret, clocks_ret;
+
+	if (chip->chip_id != MT6320_CHIP_ID)
+		return 0;
+
+	/* Restore VPROC transitions before re-enabling the PMIC clocks. */
+	ret = regmap_update_bits(chip->regmap, MT6320_VPROC_CON18,
+				 GENMASK(5, 4), BIT(4));
+	if (ret)
+		dev_err(dev, "failed to restore VPROC transition control: %d\n",
+			ret);
+
+	clocks_ret = regmap_update_bits(chip->regmap, MT6320_TOP_CKPDN,
+					MT6320_TOP_CKPDN_SLEEP_MASK, 0);
+	if (clocks_ret)
+		dev_err(dev, "failed to restore PMIC sleep clocks: %d\n",
+			clocks_ret);
+
+	return ret ? ret : clocks_ret;
+}
+
+static const struct dev_pm_ops mt6397_pm_ops = {
+	.suspend = mt6320_pmic_suspend,
+	.resume = mt6320_pmic_resume,
+};
+#endif
 
 static const struct of_device_id mt6397_of_match[] = {
 	{
@@ -534,6 +620,9 @@ static struct platform_driver mt6397_driver = {
 	.driver = {
 		.name = "mt6397",
 		.of_match_table = mt6397_of_match,
+#ifdef CONFIG_PM_SLEEP
+		.pm = &mt6397_pm_ops,
+#endif
 	},
 	.id_table = mt6397_id,
 };

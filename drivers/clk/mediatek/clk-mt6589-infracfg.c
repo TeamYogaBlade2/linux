@@ -9,7 +9,7 @@
 #include "clk-mtk.h"
 #include "clk-gate.h"
 
-#include <dt-bindings/clock/mediatek,mt6589-clk.h>
+#include <dt-bindings/clock/mediatek,mt6589-infracfg.h>
 
 #define TOP_CKMUXSEL	0x0000
 #define TOP_CKDIV1	0x0008
@@ -192,7 +192,7 @@ static const struct mtk_gate infra_clks[] = {
 	GATE_INFRA(CLK_INFRA_SMI, "infra_smi", "smi_sel", 1), /* mt8135 */
 	GATE_INFRA(CLK_INFRA_SPI0, "infra_spi0", "spi_sel", 2), /* maybe, is it infra_mfg_bus? */
 	GATE_INFRA(CLK_INFRA_AUDIO, "infra_audio", "audintbus_sel", 5),
-	GATE_INFRA(CLK_INFRA_DEVAPC, "infra_devapc", "axi_sel", 6), /* axi_sel? */
+	GATE_MTK(CLK_INFRA_DEVAPC, "infra_devapc", "axi_sel", &infra_cg_regs, 6, &mtk_clk_gate_ops_setclr_inv), /* axi_sel? */
 	GATE_INFRA(CLK_INFRA_MFGAXI, "infra_mfgaxi", "axi_sel", 7), /* mt8135 */
 	/*
 	 * The M4U clock is critical: stopping it while the IOMMU is

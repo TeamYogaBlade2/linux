@@ -7,10 +7,23 @@
 
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
-#include <dt-bindings/clock/mediatek,mt6589-clk.h>
+#include <dt-bindings/clock/mediatek,mt6589-apmixedsys.h>
+#include <dt-bindings/clock/mediatek,mt6589-audsys.h>
+#include <dt-bindings/clock/mediatek,mt6589-dispsys.h>
+#include <dt-bindings/clock/mediatek,mt6589-imgsys.h>
+#include <dt-bindings/clock/mediatek,mt6589-infracfg.h>
+#include <dt-bindings/clock/mediatek,mt6589-mfgtop.h>
+#include <dt-bindings/clock/mediatek,mt6589-pericfg.h>
+#include <dt-bindings/clock/mediatek,mt6589-topckgen.h>
+#include <dt-bindings/clock/mediatek,mt6589-vdecsys.h>
+#include <dt-bindings/clock/mediatek,mt6589-vencsys.h>
 #include <dt-bindings/phy/phy.h>
-#include <dt-bindings/reset/mt6589-resets.h>
-#include <dt-bindings/pinctrl/mt6589-pinfunc.h>
+#include <dt-bindings/reset/mediatek,mt6589-dispsys.h>
+#include <dt-bindings/reset/mediatek,mt6589-infracfg.h>
+#include <dt-bindings/reset/mediatek,mt6589-mfgtop.h>
+#include <dt-bindings/reset/mediatek,mt6589-pericfg.h>
+#include <dt-bindings/reset/mediatek,mt6589-wdt.h>
+#include "mt6589-pinfunc.h"
 #include <dt-bindings/memory/mt6589-larb-port.h>
 #include <dt-bindings/power/mt6589-power.h>
 #include <dt-bindings/thermal/thermal.h>
@@ -755,8 +768,8 @@
 			reg = <0x10200000 0x1000>;
 		};
 
-		mfgsys: syscon@10206000 {
-			compatible = "mediatek,mt6589-mfgsys", "syscon";
+		mfgtop: syscon@10206000 {
+			compatible = "mediatek,mt6589-mfgtop", "syscon";
 			reg = <0x10206000 0x1000>;
 			#clock-cells = <1>;
 			#reset-cells = <1>;
@@ -1044,9 +1057,9 @@
 			compatible = "mediatek,mt6589-gpu", "img,powervr-sgx544";
 			reg = <0x13000000 0x10000>;
 			interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_LOW>;
-			clocks = <&mfgsys CLK_MFG_G3D>,
-				 <&mfgsys CLK_MFG_MEM>,
-				 <&mfgsys CLK_MFG_AXI>;
+			clocks = <&mfgtop CLK_MFG_G3D>,
+				 <&mfgtop CLK_MFG_MEM>,
+				 <&mfgtop CLK_MFG_AXI>;
 			clock-names = "core", "mem", "sys";
 			power-domains = <&spm MT6589_POWER_DOMAIN_MFG>;
 		};

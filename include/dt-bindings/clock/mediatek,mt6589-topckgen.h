@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+/*
+ * Author: Akari Tsuyukusa <akkun11.open@gmail.com>
+ */
+
+#ifndef _DT_BINDINGS_CLOCK_MEDIATEK_MT6589_TOPCKGEN_H
+#define _DT_BINDINGS_CLOCK_MEDIATEK_MT6589_TOPCKGEN_H
+
+#define CLK_TOP_CLK_NULL	0
+
+#define CLK_TOP_CLKPH_MCK	1
+#define CLK_TOP_CPUM_TCK_IN	2
+
+/* GPU: 403MHz */
+#define CLK_TOP_SYSPLL_D2	3
+/* MAINPLL / 3 / 2 = GPU: 268MHz */
+#define CLK_TOP_SYSPLL_D3	4
+#define CLK_TOP_SYSPLL_D3P5	5
+/* MAINPLL / 2 / 4 */
+#define CLK_TOP_SYSPLL_D4	6
+#define CLK_TOP_SYSPLL_D5	7
+/* MAINPLL /2 / 6 */
+#define CLK_TOP_SYSPLL_D6	8
+#define CLK_TOP_SYSPLL_D8	9
+#define CLK_TOP_SYSPLL_D10	10
+#define CLK_TOP_SYSPLL_D16	11
+#define CLK_TOP_SYSPLL_D24	12
+
+#define CLK_TOP_UNIVPLL_D3	13
+/* UNIVPLL / 5 */
+#define CLK_TOP_UNIVPLL_D5	14
+#define CLK_TOP_UNIVPLL_D7	15
+#define CLK_TOP_UNIVPLL_D10	16
+#define CLK_TOP_UNIVPLL_D26	17
+
+/* GPU: 312MHz */
+#define CLK_TOP_UNIVPLL1_D2	18
+/* GPU: 156MHz */
+#define CLK_TOP_UNIVPLL1_D4	19
+#define CLK_TOP_UNIVPLL1_D6	20
+#define CLK_TOP_UNIVPLL1_D8	21
+#define CLK_TOP_UNIVPLL1_D10	22
+
+/* UNIVPLL / 3 / 2 */
+#define CLK_TOP_UNIVPLL2_D2	23
+/* unknown */
+#define CLK_TOP_UNIVPLL2_D4	24
+#define CLK_TOP_UNIVPLL2_D6	25
+#define CLK_TOP_UNIVPLL2_D8	26
+
+/* GPU: 357MHz */
+#define CLK_TOP_MMPLL_D4	27
+/* GPU: 238MHz */
+#define CLK_TOP_MMPLL_D6	28
+
+#define CLK_TOP_LVDSPLL		29
+#define CLK_TOP_LVDSPLL_D2	30
+#define CLK_TOP_LVDSPLL_D4	31
+#define CLK_TOP_LVDSPLL_D8	32
+
+#define CLK_TOP_MEMPLL_MCK_D4	33
+
+/* MUXs */
+/* CLK_CFG_0 */
+#define CLK_TOP_MUX_AXI		34
+#define CLK_TOP_MUX_SMI		35
+#define CLK_TOP_MUX_MFG		36
+#define CLK_TOP_MUX_IRDA	37
+
+/* CLK_CFG_1 */
+#define CLK_TOP_MUX_CAM		38
+#define CLK_TOP_MUX_AUDINTBUS	39
+#define CLK_TOP_MUX_JPG		40
+#define CLK_TOP_MUX_DISP	41
+
+/* CLK_CFG_2 */
+#define CLK_TOP_MUX_MSDC1	42
+#define CLK_TOP_MUX_MSDC2	43
+#define CLK_TOP_MUX_MSDC3	44
+#define CLK_TOP_MUX_MSDC4	45
+
+/* CLK_CFG_3 */
+#define CLK_TOP_MUX_USB20	46
+
+/* CLK_CFG_4 */
+#define CLK_TOP_MUX_HYD		47
+#define CLK_TOP_MUX_VENC	48
+#define CLK_TOP_MUX_SPI		49
+#define CLK_TOP_MUX_UART	50
+
+/* CLK_CFG_6 */
+#define CLK_TOP_MUX_MEM		51
+#define CLK_TOP_MUX_CAMTG	52
+#define CLK_TOP_MUX_FD		53
+#define CLK_TOP_MUX_AUDIO	54
+
+/* CLK_CFG_7 */
+#define CLK_TOP_MUX_FIX		55
+#define CLK_TOP_MUX_VDEC	56
+#define CLK_TOP_MUX_DPILVDS	57
+
+/* CLK_CFG_8 */
+#define CLK_TOP_MUX_PMICSPI	58
+#define CLK_TOP_MUX_MSDC0	59
+#define CLK_TOP_MUX_SMI_MFG_AS	60
+
+#define CLK_TOPCK_PMICSPI	61
+
+#endif

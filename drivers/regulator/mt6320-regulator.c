@@ -2,26 +2,36 @@
 /*
  * Copyright (c) 2026 Akari Tsuyukusa <akkun11.open@gmail.com>
  *
- * based on mt6320-regulator.c
+ * based on mt6323-regulator.c
  *     Copyright (c) 2016 MediaTek Inc.
  *     Author: Chen Zhong <chen.zhong@mediatek.com>
  */
 
 #include <linux/module.h>
+#include <linux/bits.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/slab.h>
 #include <linux/mfd/mt6397/core.h>
 #include <linux/mfd/mt6320/registers.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/machine.h>
 #include <linux/regulator/mt6320-regulator.h>
 #include <linux/regulator/of_regulator.h>
+#include <linux/string.h>
 
 /*
- * LDO LP_SEL (BIT(0) in enable_reg):
- *   0 = Normal mode (default)
- *   1 = Low Power / PFM mode
+ * LDO low-power control:
+ *   LP_MODE_SET (digital LDOs) / LP_SET (analog LDOs), BIT(1):
+ *     software low-power mode setting
+ *     0 = Normal
+ *     1 = Low-power
+ *   LP_SEL (BIT(0)): selects the control source
+ *     0 = Software control
+ *     1 = SRCLKEN control
+ *
+ * Mode callbacks only operate when LP_SEL selects software control.
  */
 #define MT6320_LDO_MODE_NORMAL	0
 #define MT6320_LDO_MODE_LP	1
@@ -46,8 +56,6 @@
  * MT6320 regulators' information
  *
  * @desc: standard fields of regulator description.
- * @qi: Mask for query enable signal status of regulators.
- *      BUCKs: BIT(13) within CON7.  LDOs: BIT(15) within enable_reg.
  * @vselon_reg: CON10 — BUCK voltage register used in HW-control mode.
  * @vselctrl_reg: CON5 — selects SW vs HW voltage control for BUCKs.
  * @vselctrl_mask: BIT(1) — VOSEL_CTRL bit in vselctrl_reg (all BUCKs).
@@ -56,12 +64,151 @@
  */
 struct mt6320_regulator_info {
 	struct regulator_desc desc;
-	u32 qi;
 	u32 vselon_reg;
 	u32 vselctrl_reg;
 	u32 vselctrl_mask;
 	u32 modeset_reg;
 	u32 modeset_mask;
+	u32 lp_sel_mask;
+	bool vsram_tracking;
+};
+
+struct mt6320_suspend_config {
+	u32 vsel_reg;
+	u32 vsleep_reg;
+	u32 vsleep_enable_mask;
+	u32 transition_mask;
+	u32 transition_value;
+};
+
+struct mt6320_regulator_status {
+	u32 reg;
+	u32 mask;
+};
+
+struct mt6320_regulator_enable_control {
+	u32 reg;
+	u32 mask;
+};
+
+/*
+ * Regulator output status is read from STATUS0/STATUS1 for both BUCKs
+ * and LDOs.
+ */
+static const struct mt6320_regulator_status
+mt6320_regulator_statuses[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = { MT6320_STATUS0, BIT(0) },
+	[MT6320_ID_VSRAM] = { MT6320_STATUS0, BIT(1) },
+	[MT6320_ID_VCORE] = { MT6320_STATUS0, BIT(2) },
+	[MT6320_ID_VM] = { MT6320_STATUS0, BIT(3) },
+	[MT6320_ID_VIO18] = { MT6320_STATUS0, BIT(4) },
+	[MT6320_ID_VPA] = { MT6320_STATUS0, BIT(5) },
+	[MT6320_ID_VRF18] = { MT6320_STATUS0, BIT(6) },
+	[MT6320_ID_VRF18_2] = { MT6320_STATUS0, BIT(7) },
+
+	[MT6320_ID_VIO28] = { MT6320_STATUS1, BIT(2) },
+	[MT6320_ID_VUSB] = { MT6320_STATUS0, BIT(8) },
+	[MT6320_ID_VMC1] = { MT6320_STATUS1, BIT(1) },
+	[MT6320_ID_VMCH1] = { MT6320_STATUS1, BIT(0) },
+	[MT6320_ID_VEMC_3V3] = { MT6320_STATUS1, BIT(10) },
+	[MT6320_ID_VEMC_1V8] = { MT6320_STATUS1, BIT(11) },
+	[MT6320_ID_VGP1] = { MT6320_STATUS1, BIT(9) },
+	[MT6320_ID_VGP2] = { MT6320_STATUS1, BIT(8) },
+	[MT6320_ID_VGP3] = { MT6320_STATUS1, BIT(7) },
+	[MT6320_ID_VGP4] = { MT6320_STATUS1, BIT(6) },
+	[MT6320_ID_VGP5] = { MT6320_STATUS1, BIT(5) },
+	[MT6320_ID_VGP6] = { MT6320_STATUS1, BIT(4) },
+	[MT6320_ID_VSIM1] = { MT6320_STATUS0, BIT(12) },
+	[MT6320_ID_VSIM2] = { MT6320_STATUS0, BIT(11) },
+	[MT6320_ID_VIBR] = { MT6320_STATUS1, BIT(3) },
+	[MT6320_ID_VRTC] = { MT6320_STATUS0, BIT(15) },
+	[MT6320_ID_VAST] = { MT6320_STATUS1, BIT(14) },
+
+	[MT6320_ID_VRF28] = { MT6320_STATUS0, BIT(13) },
+	[MT6320_ID_VRF28_2] = { MT6320_STATUS0, BIT(14) },
+	[MT6320_ID_VTCXO] = { MT6320_STATUS0, BIT(9) },
+	[MT6320_ID_VTCXO_2] = { MT6320_STATUS0, BIT(10) },
+	[MT6320_ID_VA] = { MT6320_STATUS1, BIT(13) },
+	[MT6320_ID_VA28] = { MT6320_STATUS1, BIT(15) },
+	[MT6320_ID_VCAMA] = { MT6320_STATUS1, BIT(12) },
+};
+
+/*
+ * EN_CTRL / ON_CTRL selects software or hardware control of the regulator
+ * enable state. When hardware control is selected, RG_EN is not authoritative.
+ *
+ * BUCK EN_CTRL=BIT(0) is in CON5.
+ * LDO ON_CTRL fields are either in the individual ANALDO register or in
+ * DIGLDO_CON44.
+ */
+static const struct mt6320_regulator_enable_control
+mt6320_regulator_enable_controls[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = { MT6320_VPROC_CON5, BIT(0) },
+	[MT6320_ID_VSRAM] = { MT6320_VSRAM_CON5, BIT(0) },
+	[MT6320_ID_VCORE] = { MT6320_VCORE_CON5, BIT(0) },
+	[MT6320_ID_VM] = { MT6320_VM_CON5, BIT(0) },
+	[MT6320_ID_VIO18] = { MT6320_VIO18_CON5, BIT(0) },
+	[MT6320_ID_VPA] = { MT6320_VPA_CON5, BIT(0) },
+	[MT6320_ID_VRF18] = { MT6320_VRF18_CON5, BIT(0) },
+	[MT6320_ID_VRF18_2] = { MT6320_VRF18_2_CON5, BIT(0) },
+
+	[MT6320_ID_VRF28] = { MT6320_ANALDO_CON0, BIT(14) },
+	[MT6320_ID_VRF28_2] = { MT6320_ANALDO_CON13, BIT(14) },
+	[MT6320_ID_VTCXO] = { MT6320_ANALDO_CON1, BIT(11) },
+	[MT6320_ID_VTCXO_2] = { MT6320_ANALDO_CON14, BIT(11) },
+
+	[MT6320_ID_VGP1] = { MT6320_DIGLDO_CON44, BIT(15) },
+	[MT6320_ID_VGP2] = { MT6320_DIGLDO_CON44, BIT(14) },
+	[MT6320_ID_VGP3] = { MT6320_DIGLDO_CON44, BIT(13) },
+	[MT6320_ID_VGP4] = { MT6320_DIGLDO_CON44, BIT(12) },
+	[MT6320_ID_VGP5] = { MT6320_DIGLDO_CON44, BIT(11) },
+	[MT6320_ID_VGP6] = { MT6320_DIGLDO_CON44, BIT(10) },
+	[MT6320_ID_VSIM1] = { MT6320_DIGLDO_CON44, BIT(9) },
+	[MT6320_ID_VSIM2] = { MT6320_DIGLDO_CON44, BIT(8) },
+	[MT6320_ID_VIBR] = { MT6320_DIGLDO_CON44, BIT(7) },
+};
+
+/*
+ * Sleep selector and transition controls verified against the MT6589
+ * downstream register definitions. VSRAM's sleep selector can be used as an
+ * independent suspend target unless the optional VPROC/VSRAM tracking profile
+ * is enabled, in which case it becomes a tracking lower bound.
+ */
+static const struct mt6320_suspend_config
+mt6320_suspend_configs[MT6320_MAX_REGULATOR] = {
+	[MT6320_ID_VPROC] = {
+		.vsel_reg = MT6320_VPROC_CON11,
+		.vsleep_reg = MT6320_VPROC_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(5, 4) | GENMASK(1, 0),
+		.transition_value = BIT(4) | GENMASK(1, 0),
+	},
+	[MT6320_ID_VSRAM] = {
+		.vsel_reg = MT6320_VSRAM_CON11,
+		.vsleep_reg = MT6320_VSRAM_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(5, 4) | GENMASK(1, 0),
+		.transition_value = BIT(4) | GENMASK(1, 0),
+	},
+	[MT6320_ID_VCORE] = {
+		.vsel_reg = MT6320_VCORE_CON11,
+		.vsleep_reg = MT6320_VCORE_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(1, 0),
+		.transition_value = BIT(0),
+	},
+	[MT6320_ID_VM] = {
+		.vsel_reg = MT6320_VM_CON11,
+		.vsleep_reg = MT6320_VM_CON18,
+		.vsleep_enable_mask = BIT(8),
+		.transition_mask = GENMASK(1, 0),
+		.transition_value = BIT(0),
+	},
+	[MT6320_ID_VIO18] = {
+		.vsel_reg = MT6320_VIO18_CON11,
+		.vsleep_reg = MT6320_VIO18_CON18,
+		.vsleep_enable_mask = BIT(8),
+	},
 };
 
 /*
@@ -110,7 +257,6 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(0),					\
 		.of_map_mode = mt6320_map_mode,				\
 	},								\
-	.qi = BIT(13),							\
 	.vselon_reg = voselon,						\
 	.vselctrl_reg = vosel_ctrl,					\
 	.vselctrl_mask = BIT(1),					\
@@ -119,11 +265,9 @@ struct mt6320_regulator_info {
 }
 
 /*
- * MT6320_LDO — variable-voltage LDO with volt_table
+ * MT6320_LDO — variable-voltage LDO with software LP mode support.
  *
- * modeset_reg = enable_reg (LP_SEL=BIT(0) is in the same CON register as EN,
- * confirmed for every LDO from upmu_common.c upmu_set_Vxxx_lp_sel()).
- * modeset_mask = BIT(0).
+ * LP_MODE_SET is BIT(1) in the enable register.
  */
 #define MT6320_LDO(match, vreg, ldo_volt_table, enreg, enbit, vosel,	\
 		vosel_mask)						\
@@ -142,17 +286,37 @@ struct mt6320_regulator_info {
 		.enable_reg = enreg,					\
 		.enable_mask = BIT(enbit),				\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
-	.modeset_mask = BIT(0),					\
+	.modeset_mask = BIT(1),					\
+	.lp_sel_mask = BIT(0),						\
+}
+
+/*
+ * Variable-voltage LDO without software low-power mode support.
+ */
+#define MT6320_LDO_NOMODE(match, vreg, ldo_volt_table, enreg, enbit, vosel, \
+		vosel_mask)						\
+[MT6320_ID_##vreg] = {							\
+	.desc = {							\
+		.name = #vreg,						\
+		.of_match = of_match_ptr(match),			\
+		.ops = &mt6320_volt_table_no_mode_ops,			\
+		.type = REGULATOR_VOLTAGE,				\
+		.id = MT6320_ID_##vreg,					\
+		.owner = THIS_MODULE,					\
+		.n_voltages = ARRAY_SIZE(ldo_volt_table),		\
+		.volt_table = ldo_volt_table,				\
+		.vsel_reg = vosel,					\
+		.vsel_mask = vosel_mask,				\
+		.enable_reg = enreg,					\
+		.enable_mask = BIT(enbit),				\
+	},								\
 }
 
 /*
  * MT6320_REG_FIXED — fixed-voltage LDO
  *
- * Same LP_SEL=BIT(0) logic as MT6320_LDO.
- * VTCXO_1 and VRTC have no LP_SEL in upmu_common.c;
- * those two use modeset_reg=0/modeset_mask=0 via MT6320_REG_FIXED_NOLP.
+ * Fixed-voltage LDO with software LP mode support.
  */
 #define MT6320_REG_FIXED(match, vreg, enreg, enbit, volt)		\
 [MT6320_ID_##vreg] = {							\
@@ -168,17 +332,17 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(enbit),				\
 		.min_uV = volt,						\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = enreg,						\
-	.modeset_mask = BIT(0),					\
+	.modeset_mask = BIT(1),					\
+	.lp_sel_mask = BIT(0),						\
 }
 
-#define MT6320_REG_FIXED_NOLP(match, vreg, enreg, enbit, volt)		\
+#define MT6320_REG_FIXED_NOMODE(match, vreg, enreg, enbit, volt)	\
 [MT6320_ID_##vreg] = {							\
 	.desc = {							\
 		.name = #vreg,						\
 		.of_match = of_match_ptr(match),			\
-		.ops = &mt6320_volt_fixed_ops,				\
+		.ops = &mt6320_volt_fixed_no_mode_ops,			\
 		.type = REGULATOR_VOLTAGE,				\
 		.id = MT6320_ID_##vreg,					\
 		.owner = THIS_MODULE,					\
@@ -187,7 +351,6 @@ struct mt6320_regulator_info {
 		.enable_mask = BIT(enbit),				\
 		.min_uV = volt,						\
 	},								\
-	.qi = BIT(15),							\
 	.modeset_reg = 0,						\
 	.modeset_mask = 0,						\
 }
@@ -280,13 +443,15 @@ static const unsigned int ldo_volt_table4[] = {
 };
 
 /*
- * ldo_volt_table5: VRF28_1, VRF28_2, VTCXO_2  — vosel BIT(3)
- *   Real: VRF28_1=2800, VRF28_2=1800, VTCXO_2=2800 mV
- *   Note: datasheet lists VRF28_1/2 output as 2.85 V; downstream and real
- *   hardware show 2800 mV for vosel=1. Using 2850 mV as per datasheet spec.
+ * VRF28_1 / VRF28_2: selector BIT(3), 1.8/2.85 V.
  */
-static const unsigned int ldo_volt_table5[] = {
+static const unsigned int ldo_vrf28_voltages[] = {
 	1800000, 2850000,
+};
+
+/* VTCXO_2: selector BIT(3), 1.8/2.8 V. */
+static const unsigned int ldo_vtcxo_2_voltages[] = {
+	1800000, 2800000,
 };
 
 /*
@@ -307,17 +472,103 @@ static const unsigned int ldo_volt_table7[] = {
 
 static int mt6320_get_status(struct regulator_dev *rdev)
 {
+	const struct mt6320_regulator_status *status;
 	int ret;
 	u32 regval;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	ret = regmap_read(rdev->regmap, info->desc.enable_reg, &regval);
+	if (info->desc.id >= ARRAY_SIZE(mt6320_regulator_statuses))
+		return -EINVAL;
+
+	status = &mt6320_regulator_statuses[info->desc.id];
+	if (!status->mask)
+		return -EINVAL;
+
+	ret = regmap_read(rdev->regmap, status->reg, &regval);
 	if (ret != 0) {
-		dev_err(&rdev->dev, "Failed to get enable reg: %d\n", ret);
+		dev_err(&rdev->dev, "Failed to read status register: %d\n", ret);
 		return ret;
 	}
 
-	return (regval & info->qi) ? REGULATOR_STATUS_ON : REGULATOR_STATUS_OFF;
+	return (regval & status->mask) ?
+		REGULATOR_STATUS_ON : REGULATOR_STATUS_OFF;
+}
+
+/*
+ * Return 1 when the enable state is controlled by hardware, 0 when it is
+ * software-controlled, or a negative errno on read failure.
+ */
+static int mt6320_enable_is_hw_controlled(struct regulator_dev *rdev)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+	const struct mt6320_regulator_enable_control *control;
+	unsigned int regval;
+	int ret;
+
+	if ((unsigned int)info->desc.id >=
+	    ARRAY_SIZE(mt6320_regulator_enable_controls))
+		return -EINVAL;
+
+	control = &mt6320_regulator_enable_controls[info->desc.id];
+	if (!control->mask)
+		return 0;
+
+	ret = regmap_read(rdev->regmap, control->reg, &regval);
+	if (ret)
+		return ret;
+
+	return !!(regval & control->mask);
+}
+
+static int mt6320_enable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return -EBUSY;
+
+	return regulator_enable_regmap(rdev);
+}
+
+static int mt6320_disable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return -EBUSY;
+
+	return regulator_disable_regmap(rdev);
+}
+
+static int mt6320_is_enabled(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = mt6320_enable_is_hw_controlled(rdev);
+	if (ret < 0)
+		return ret;
+	if (ret)
+		return mt6320_get_status(rdev);
+
+	return regulator_is_enabled_regmap(rdev);
+}
+
+static int mt6320_buck_set_voltage_sel(struct regulator_dev *rdev,
+				       unsigned int sel)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+
+	/* VSRAM is a hardware-tracked follower of VPROC in this mode. */
+	if (info->vsram_tracking)
+		return -EBUSY;
+
+	return regulator_set_voltage_sel_regmap(rdev, sel);
 }
 
 static unsigned int mt6320_map_mode(unsigned int mode)
@@ -383,10 +634,11 @@ static unsigned int mt6320_buck_get_mode(struct regulator_dev *rdev)
 
 static int mt6320_ldo_set_mode(struct regulator_dev *rdev, unsigned int mode)
 {
-	int ret, val = 0;
+	unsigned int val, regval;
+	int ret;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	if (!info->modeset_mask) {
+	if (!info->modeset_mask || !info->lp_sel_mask) {
 		dev_err(&rdev->dev, "regulator %s doesn't support set_mode\n",
 			info->desc.name);
 		return -EINVAL;
@@ -403,53 +655,97 @@ static int mt6320_ldo_set_mode(struct regulator_dev *rdev, unsigned int mode)
 		return -EINVAL;
 	}
 
+	ret = regmap_read(rdev->regmap, info->modeset_reg, &regval);
+	if (ret)
+		return ret;
+
+	if (regval & info->lp_sel_mask)
+		return -EBUSY;
+
 	val <<= ffs(info->modeset_mask) - 1;
 
-	ret = regmap_update_bits(rdev->regmap, info->modeset_reg,
-				 info->modeset_mask, val);
-	return ret;
+	return regmap_update_bits(rdev->regmap, info->modeset_reg,
+				  info->modeset_mask, val);
 }
 
 static unsigned int mt6320_ldo_get_mode(struct regulator_dev *rdev)
 {
 	unsigned int val;
-	unsigned int mode;
 	int ret;
 	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
 
-	if (!info->modeset_mask) {
+	if (!info->modeset_mask || !info->lp_sel_mask) {
 		dev_err(&rdev->dev, "regulator %s doesn't support get_mode\n",
 			info->desc.name);
 		return -EINVAL;
 	}
 
 	ret = regmap_read(rdev->regmap, info->modeset_reg, &val);
-	if (ret < 0)
+	if (ret)
 		return ret;
+
+	if (val & info->lp_sel_mask)
+		return -EBUSY;
 
 	val &= info->modeset_mask;
 	val >>= ffs(info->modeset_mask) - 1;
 
-	if (val & 0x1)
-		mode = REGULATOR_MODE_STANDBY;
-	else
-		mode = REGULATOR_MODE_NORMAL;
+	return val ? REGULATOR_MODE_STANDBY : REGULATOR_MODE_NORMAL;
+}
 
-	return mode;
+static int mt6320_set_suspend_voltage(struct regulator_dev *rdev, int uV)
+{
+	struct mt6320_regulator_info *info = rdev_get_drvdata(rdev);
+	const struct mt6320_suspend_config *config;
+	int selector, ret;
+
+	if (info->desc.id >= ARRAY_SIZE(mt6320_suspend_configs))
+		return -EOPNOTSUPP;
+
+	/* The VSRAM sleep selector is a lower bound while tracking is active. */
+	if (info->vsram_tracking)
+		return -EOPNOTSUPP;
+
+	config = &mt6320_suspend_configs[info->desc.id];
+	if (!config->vsel_reg)
+		return -EOPNOTSUPP;
+
+	selector = regulator_map_voltage_linear_range(rdev, uV, uV);
+	if (selector < 0)
+		return selector;
+
+	ret = regmap_update_bits(rdev->regmap, config->vsel_reg,
+				 rdev->desc->vsel_mask, selector);
+	if (ret)
+		return ret;
+
+	if (config->transition_mask) {
+		ret = regmap_update_bits(rdev->regmap, config->vsleep_reg,
+					 config->transition_mask,
+					 config->transition_value);
+		if (ret)
+			return ret;
+	}
+
+	/* Enable sleep-voltage transition after programming its parameters. */
+	return regmap_update_bits(rdev->regmap, config->vsleep_reg,
+				  config->vsleep_enable_mask,
+				  config->vsleep_enable_mask);
 }
 
 static const struct regulator_ops mt6320_volt_range_ops = {
 	.list_voltage		= regulator_list_voltage_linear_range,
 	.map_voltage		= regulator_map_voltage_linear_range,
-	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
+	.set_voltage_sel	= mt6320_buck_set_voltage_sel,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_buck_set_mode,
 	.get_mode		= mt6320_buck_get_mode,
+	.set_suspend_voltage	= mt6320_set_suspend_voltage,
 };
 
 static const struct regulator_ops mt6320_volt_table_ops = {
@@ -458,26 +754,46 @@ static const struct regulator_ops mt6320_volt_table_ops = {
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
 	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_ldo_set_mode,
 	.get_mode		= mt6320_ldo_get_mode,
+};
+
+static const struct regulator_ops mt6320_volt_table_no_mode_ops = {
+	.list_voltage		= regulator_list_voltage_table,
+	.map_voltage		= regulator_map_voltage_iterate,
+	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
+	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
+	.set_voltage_time_sel	= regulator_set_voltage_time_sel,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
+	.get_status		= mt6320_get_status,
 };
 
 static const struct regulator_ops mt6320_volt_fixed_ops = {
 	.list_voltage		= regulator_list_voltage_linear,
-	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
-	.is_enabled		= regulator_is_enabled_regmap,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
 	.get_status		= mt6320_get_status,
 	.set_mode		= mt6320_ldo_set_mode,
 	.get_mode		= mt6320_ldo_get_mode,
 };
 
+static const struct regulator_ops mt6320_volt_fixed_no_mode_ops = {
+	.list_voltage		= regulator_list_voltage_linear,
+	.enable			= mt6320_enable,
+	.disable		= mt6320_disable,
+	.is_enabled		= mt6320_is_enabled,
+	.get_status		= mt6320_get_status,
+};
+
 /* The array is indexed by id (MT6320_ID_XXX) */
-static struct mt6320_regulator_info mt6320_regulators[] = {
+static const struct mt6320_regulator_info mt6320_regulators[] = {
 	/*
 	 * BUCKs
 	 * -----
@@ -492,41 +808,47 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	/* VPROC  CPU  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vproc", VPROC, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x0214,        /* CON7: enable + status */
-		0x0218, 0x7f,  /* CON9: vosel_sw */
-		0x021A,        /* CON10: voselon */
-		0x0210,        /* CON5: vselctrl */
-		0x020A),       /* CON2: modeset */
+		MT6320_VPROC_CON7,
+		MT6320_VPROC_CON9, 0x7f,
+		MT6320_VPROC_CON10,
+		MT6320_VPROC_CON5,
+		MT6320_VPROC_CON2),
 
 	/* VSRAM  Memory  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vsram", VSRAM, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x023A, 0x023E, 0x7f, 0x0240, 0x0236, 0x0230),
+		MT6320_VSRAM_CON7, MT6320_VSRAM_CON9, 0x7f,
+		MT6320_VSRAM_CON10, MT6320_VSRAM_CON5, MT6320_VSRAM_CON2),
 
 	/* VCORE  MDSYS/Infra  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vcore", VCORE, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x0266, 0x026A, 0x7f, 0x026C, 0x0262, 0x025C),
+		MT6320_VCORE_CON7, MT6320_VCORE_CON9, 0x7f,
+		MT6320_VCORE_CON10, MT6320_VCORE_CON5, MT6320_VCORE_CON2),
 
-	/* VM  1.2-1.493 V  (6.25 mV/step, mask=0x7F) */
+	/* VM  0.7-1.493 V  (6.25 mV/step, mask=0x7F) */
 	MT6320_BUCK("buck_vm", VM, 700000, 1493750, 6250,
 		buck_volt_range1,
-		0x028C, 0x0290, 0x7f, 0x0292, 0x0288, 0x0282),
+		MT6320_VM_CON7, MT6320_VM_CON9, 0x7f,
+		MT6320_VM_CON10, MT6320_VM_CON5, MT6320_VM_CON2),
 
 	/* VIO18  IO App.  1.5-2.12 V  (20 mV/step, mask=0x1F, real: vosel=0x0F=1800 mV) */
 	MT6320_BUCK("buck_vio18", VIO18, 1500000, 2120000, 20000,
 		buck_volt_range3,
-		0x030E, 0x0312, 0x1f, 0x0314, 0x030A, 0x0304),
+		MT6320_VIO18_CON7, MT6320_VIO18_CON9, 0x1f,
+		MT6320_VIO18_CON10, MT6320_VIO18_CON5, MT6320_VIO18_CON2),
 
 	/* VPA  3GPA  0.5-3.65 V  (50 mV/step, mask=0x3F) */
 	MT6320_BUCK("buck_vpa", VPA, 500000, 3650000, 50000,
 		buck_volt_range2,
-		0x0334, 0x0338, 0x3f, 0x033A, 0x0330, 0x032A),
+		MT6320_VPA_CON7, MT6320_VPA_CON9, 0x3f,
+		MT6320_VPA_CON10, MT6320_VPA_CON5, MT6320_VPA_CON2),
 
 	/* VRF18  1st RF  1.825 V nominal  (25 mV/step, mask=0x1F, vosel=0x1F=1825 mV) */
 	MT6320_BUCK("buck_vrf18", VRF18, 1050000, 1825000, 25000,
 		buck_volt_range4,
-		0x035E, 0x0362, 0x1f, 0x0364, 0x035A, 0x0354),
+		MT6320_VRF18_CON7, MT6320_VRF18_CON9, 0x1f,
+		MT6320_VRF18_CON10, MT6320_VRF18_CON5, MT6320_VRF18_CON2),
 
 	/*
 	 * VRF18_2  2nd RF / GPU OD  (25 mV/step, mask=0x1F)
@@ -536,7 +858,9 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 	MT6320_BUCK("buck_vrf18_2", VRF18_2, 1050000, 1825000, 25000,
 		buck_volt_range4,
-		0x0388, 0x038C, 0x1f, 0x038E, 0x0384, 0x037E),
+		MT6320_VRF18_2_CON7, MT6320_VRF18_2_CON9, 0x1f,
+		MT6320_VRF18_2_CON10, MT6320_VRF18_2_CON5,
+		MT6320_VRF18_2_CON2),
 
 	/*
 	 * Analog LDOs
@@ -553,33 +877,32 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 
 	/* VRF28_1  MDSYS  1.8/2.85 V  (ANALDO_CON0=0x0400, EN=BIT(12)) */
-	MT6320_LDO("ldo_vrf28", VRF28, ldo_volt_table5,
-		0x0400, 12, 0x0412, BIT(3)),
+	MT6320_LDO_NOMODE("ldo_vrf28", VRF28, ldo_vrf28_voltages,
+		MT6320_ANALDO_CON0, 12, MT6320_ANALDO_CON9, BIT(3)),
 
-	/*
-	 * VTCXO_1  MDSYS  2.8 V fixed  (ANALDO_CON1=0x0402, EN=BIT(10))
-	 * No LP_SEL function in upmu_common.c for VTCXO_1 (ON_CTRL-managed).
-	 */
-	MT6320_REG_FIXED_NOLP("ldo_vtcxo", VTCXO, 0x0402, 10, 2800000),
+	/* VTCXO_1  MDSYS  2.8 V fixed (ANALDO_CON1=0x0402, EN=BIT(10)) */
+	MT6320_REG_FIXED("ldo_vtcxo", VTCXO,
+		MT6320_ANALDO_CON1, 10, 2800000),
 
 	/* VA  1.8/2.5 V  (ANALDO_CON2=0x0404, EN=BIT(14)) */
 	MT6320_LDO("ldo_va", VA, ldo_volt_table6,
-		0x0404, 14, 0x0410, BIT(6)),
+		MT6320_ANALDO_CON2, 14, MT6320_ANALDO_CON8, BIT(6)),
 
 	/* VA28  2.8 V fixed  (ANALDO_CON3=0x0406, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_va28", VA28, 0x0406, 14, 2800000),
+	MT6320_REG_FIXED("ldo_va28", VA28,
+		MT6320_ANALDO_CON3, 14, 2800000),
 
 	/* VCAMA  1.5/1.8/2.5/2.8 V  (ANALDO_CON4=0x0408, EN=BIT(15)) */
-	MT6320_LDO("ldo_vcama", VCAMA, ldo_volt_table7,
-		0x0408, 15, 0x0414, 0x3 << 6),
+	MT6320_LDO_NOMODE("ldo_vcama", VCAMA, ldo_volt_table7,
+		MT6320_ANALDO_CON4, 15, MT6320_ANALDO_CON10, 0x3 << 6),
 
 	/* VRF28_2  General  1.8/2.85 V  (ANALDO_CON13=0x041A, EN=BIT(12)) */
-	MT6320_LDO("ldo_vrf28_2", VRF28_2, ldo_volt_table5,
-		0x041A, 12, 0x0418, BIT(3)),
+	MT6320_LDO_NOMODE("ldo_vrf28_2", VRF28_2, ldo_vrf28_voltages,
+		MT6320_ANALDO_CON13, 12, MT6320_ANALDO_CON12, BIT(3)),
 
 	/* VTCXO_2  MDSYS  1.8/2.8 V  (ANALDO_CON14=0x041C, EN=BIT(10)) */
-	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_volt_table5,
-		0x041C, 10, 0x0416, BIT(3)),
+	MT6320_LDO("ldo_vtcxo_2", VTCXO_2, ldo_vtcxo_2_voltages,
+		MT6320_ANALDO_CON14, 10, MT6320_ANALDO_CON11, BIT(3)),
 
 	/*
 	 * Digital LDOs
@@ -592,68 +915,69 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 */
 
 	/* VIO28  2.8 V fixed  (DIGLDO_CON0=0x0420, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_vio28", VIO28, 0x0420, 14, 2800000),
+	MT6320_REG_FIXED("ldo_vio28", VIO28, MT6320_DIGLDO_CON0, 14, 2800000),
 
 	/* VUSB  3.3 V fixed  (DIGLDO_CON2=0x0422, EN=BIT(14)) */
-	MT6320_REG_FIXED("ldo_vusb", VUSB, 0x0422, 14, 3300000),
+	MT6320_REG_FIXED("ldo_vusb", VUSB, MT6320_DIGLDO_CON2, 14, 3300000),
 
 	/* VMC1  T-Card  1.8/3.3 V  (DIGLDO_CON3=0x0424, EN=BIT(12)) */
 	MT6320_LDO("ldo_vmc1", VMC1, ldo_volt_table1,
-		0x0424, 12, 0x044A, BIT(4)),
+		MT6320_DIGLDO_CON3, 12, MT6320_DIGLDO_CON24, BIT(4)),
 
 	/* VMCH1  T-Card  3.0/3.3 V  (DIGLDO_CON5=0x0426, EN=BIT(14)) */
 	MT6320_LDO("ldo_vmch1", VMCH1, ldo_volt_table2,
-		0x0426, 14, 0x044C, BIT(7)),
+		MT6320_DIGLDO_CON5, 14, MT6320_DIGLDO_CON26, BIT(7)),
 
 	/* VEMC_3V3  eMMC Core  3.0/3.3 V  (DIGLDO_CON6=0x0428, EN=BIT(14)) */
 	MT6320_LDO("ldo_vemc_3v3", VEMC_3V3, ldo_volt_table2,
-		0x0428, 14, 0x044E, BIT(7)),
+		MT6320_DIGLDO_CON6, 14, MT6320_DIGLDO_CON27, BIT(7)),
 
 	/* VEMC_1V8  eMMC  1.2-3.3 V  (DIGLDO_CON37=0x0462, EN=BIT(14)) */
 	MT6320_LDO("ldo_vemc_1v8", VEMC_1V8, ldo_volt_table3,
-		0x0462, 14, 0x0464, 0x7 << 5),
+		MT6320_DIGLDO_CON37, 14, MT6320_DIGLDO_CON38, 0x7 << 5),
 
 	/* VGP1  VCAMD  1.2-3.3 V  (DIGLDO_CON7=0x042A, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp1", VGP1, ldo_volt_table3,
-		0x042A, 15, 0x0450, 0x7 << 5),
+		MT6320_DIGLDO_CON7, 15, MT6320_DIGLDO_CON28, 0x7 << 5),
 
 	/* VGP2  VCAM_IO  1.2-3.3 V  (DIGLDO_CON8=0x042C, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp2", VGP2, ldo_volt_table3,
-		0x042C, 15, 0x0452, 0x7 << 5),
+		MT6320_DIGLDO_CON8, 15, MT6320_DIGLDO_CON29, 0x7 << 5),
 
 	/* VGP3  VCAM_AF  1.2-3.3 V  (DIGLDO_CON9=0x042E, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp3", VGP3, ldo_volt_table3,
-		0x042E, 15, 0x0454, 0x7 << 5),
+		MT6320_DIGLDO_CON9, 15, MT6320_DIGLDO_CON30, 0x7 << 5),
 
 	/* VGP4  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON10=0x0430, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp4", VGP4, ldo_volt_table3,
-		0x0430, 15, 0x0456, 0x7 << 5),
+		MT6320_DIGLDO_CON10, 15, MT6320_DIGLDO_CON31, 0x7 << 5),
 
 	/* VGP5  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON11=0x0432, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp5", VGP5, ldo_volt_table3,
-		0x0432, 15, 0x0458, 0x7 << 5),
+		MT6320_DIGLDO_CON11, 15, MT6320_DIGLDO_CON32, 0x7 << 5),
 
 	/* VGP6  CTP/CMMB  1.2-3.3 V  (DIGLDO_CON12=0x0434, EN=BIT(15)) */
 	MT6320_LDO("ldo_vgp6", VGP6, ldo_volt_table3,
-		0x0434, 15, 0x045A, 0x7 << 5),
+		MT6320_DIGLDO_CON12, 15, MT6320_DIGLDO_CON33, 0x7 << 5),
 
 	/* VSIM1  1.2-3.3 V  (DIGLDO_CON13=0x0436, EN=BIT(15)) */
 	MT6320_LDO("ldo_vsim1", VSIM1, ldo_volt_table3,
-		0x0436, 15, 0x045C, 0x7 << 5),
+		MT6320_DIGLDO_CON13, 15, MT6320_DIGLDO_CON34, 0x7 << 5),
 
 	/* VSIM2  1.2-3.3 V  (DIGLDO_CON14=0x0438, EN=BIT(15)) */
 	MT6320_LDO("ldo_vsim2", VSIM2, ldo_volt_table3,
-		0x0438, 15, 0x045E, 0x7 << 5),
+		MT6320_DIGLDO_CON14, 15, MT6320_DIGLDO_CON35, 0x7 << 5),
 
 	/* VIBR  Vibrator  1.2-3.3 V  (DIGLDO_CON39=0x0466, EN=BIT(15)) */
 	MT6320_LDO("ldo_vibr", VIBR, ldo_volt_table3,
-		0x0466, 15, 0x0468, 0x7 << 5),
+		MT6320_DIGLDO_CON39, 15, MT6320_DIGLDO_CON40, 0x7 << 5),
 
 	/*
 	 * VRTC  RTC Block  2.8 V fixed  (DIGLDO_CON15=0x043A, EN=BIT(8))
 	 * No LP_SEL function in upmu_common.c for VRTC.
 	 */
-	MT6320_REG_FIXED_NOLP("ldo_vrtc", VRTC, 0x043A, 8, 2800000),
+	MT6320_REG_FIXED_NOMODE("ldo_vrtc", VRTC,
+		MT6320_DIGLDO_CON15, 8, 2800000),
 
 	/*
 	 * VAST  MT6168  0.9-1.2 V  (DIGLDO_CON20=0x0444, EN=BIT(12))
@@ -661,28 +985,30 @@ static struct mt6320_regulator_info mt6320_regulators[] = {
 	 * LP_SEL=BIT(0) also in DIGLDO_CON20.
 	 */
 	MT6320_LDO("ldo_vast", VAST, ldo_volt_table4,
-		0x0444, 12, 0x0444, 0x3 << 13),
+		MT6320_DIGLDO_CON20, 12, MT6320_DIGLDO_CON20, 0x3 << 13),
 };
 
-static int mt6320_set_buck_vosel_reg(struct platform_device *pdev)
+static int mt6320_set_buck_vosel_reg(struct platform_device *pdev,
+				     struct mt6320_regulator_info *regulators)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
-	int i;
+	int i, ret;
 	u32 regval;
 
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
-		if (mt6320_regulators[i].vselctrl_reg) {
-			if (regmap_read(mt6320->regmap,
-				mt6320_regulators[i].vselctrl_reg,
-				&regval) < 0) {
+		if (regulators[i].vselctrl_reg) {
+			ret = regmap_read(mt6320->regmap,
+					  regulators[i].vselctrl_reg, &regval);
+			if (ret) {
 				dev_err(&pdev->dev,
-					"Failed to read buck ctrl\n");
-				return -EIO;
+					"Failed to read buck ctrl register 0x%x: %d\n",
+					regulators[i].vselctrl_reg, ret);
+				return ret;
 			}
 
-			if (regval & mt6320_regulators[i].vselctrl_mask) {
-				mt6320_regulators[i].desc.vsel_reg =
-					mt6320_regulators[i].vselon_reg;
+			if (regval & regulators[i].vselctrl_mask) {
+				regulators[i].desc.vsel_reg =
+					regulators[i].vselon_reg;
 			}
 		}
 	}
@@ -690,34 +1016,264 @@ static int mt6320_set_buck_vosel_reg(struct platform_device *pdev)
 	return 0;
 }
 
+struct mt6320_reg_setting {
+	u32 reg;
+	u32 mask;
+	u32 value;
+};
+
+static int mt6320_apply_reg_settings(struct device *dev, struct regmap *regmap,
+				     const struct mt6320_reg_setting *settings,
+				     size_t num_settings)
+{
+	size_t i;
+	int ret;
+
+	for (i = 0; i < num_settings; i++) {
+		ret = regmap_update_bits(regmap, settings[i].reg,
+					 settings[i].mask, settings[i].value);
+		if (ret) {
+			dev_err(dev, "failed to configure register 0x%x: %d\n",
+				settings[i].reg, ret);
+			return ret;
+		}
+	}
+
+	return 0;
+}
+
+static int mt6320_prepare_tracking_vsel_on(struct device *dev,
+					   struct regmap *regmap,
+					   struct mt6320_regulator_info *info)
+{
+	u32 ctrl, selector;
+	u32 selector_reg;
+	int ret;
+
+	ret = regmap_read(regmap, info->vselctrl_reg, &ctrl);
+	if (ret)
+		return ret;
+
+	if (ctrl & info->vselctrl_mask)
+		selector_reg = info->vselon_reg;
+	else
+		selector_reg = info->desc.vsel_reg;
+
+	ret = regmap_read(regmap, selector_reg, &selector);
+	if (ret)
+		return ret;
+
+	selector &= info->desc.vsel_mask;
+	if (info->desc.id == MT6320_ID_VSRAM &&
+	    (selector < 0x38 || selector > 0x58)) {
+		dev_err(dev, "VSRAM selector 0x%x is outside tracking limits\n",
+			selector);
+		return -ERANGE;
+	}
+
+	if (selector_reg == info->vselon_reg)
+		return 0;
+
+	/* Preserve the active voltage when switching to the VOSEL_ON bank. */
+	return regmap_update_bits(regmap, info->vselon_reg,
+				  info->desc.vsel_mask, selector);
+}
+
+static int mt6320_configure_vproc_vsram_tracking(struct device *dev,
+						struct regmap *regmap,
+						unsigned int chip_id,
+						struct mt6320_regulator_info *regulators)
+{
+	static const struct mt6320_reg_setting settings[] = {
+		/* Program the tracking limits before enabling either tracker. */
+		/* CON19: VOSEL offset/delta = 2/2 (low-power profile). */
+		{ MT6320_VSRAM_CON19, GENMASK(14, 8) | GENMASK(6, 0),
+		  (0x02 << 8) | 0x02 },
+		/* CON20: VOSEL_ON high/low bounds = 0x58/0x38. */
+		{ MT6320_VSRAM_CON20, GENMASK(14, 8) | GENMASK(6, 0),
+		  (0x58 << 8) | 0x38 },
+		/* CON21: VOSEL_SLEEP lower bound = 0x18 after low-power setup. */
+		{ MT6320_VSRAM_CON21, GENMASK(6, 0), 0x18 },
+		{ MT6320_VPROC_CON5, BIT(4), BIT(4) },
+		{ MT6320_VPROC_CON5, BIT(1), BIT(1) },
+		{ MT6320_VSRAM_CON5, BIT(5) | BIT(4), BIT(5) | BIT(4) },
+		{ MT6320_VSRAM_CON5, BIT(1), BIT(1) },
+	};
+	int ret;
+
+	if (!of_property_read_bool(dev->of_node,
+				    "mediatek,enable-vproc-vsram-tracking"))
+		return 0;
+
+	/* The downstream tracking profile is defined for E1 and E2+. */
+	if (chip_id != 0x1020 && chip_id < 0x2020)
+		return -EOPNOTSUPP;
+
+	ret = mt6320_prepare_tracking_vsel_on(dev, regmap,
+					      &regulators[MT6320_ID_VPROC]);
+	if (ret)
+		return ret;
+
+	ret = mt6320_prepare_tracking_vsel_on(dev, regmap,
+					      &regulators[MT6320_ID_VSRAM]);
+	if (ret)
+		return ret;
+
+	ret = mt6320_apply_reg_settings(dev, regmap, settings,
+					ARRAY_SIZE(settings));
+	if (ret)
+		return ret;
+
+	regulators[MT6320_ID_VSRAM].vsram_tracking = true;
+
+	return 0;
+}
+
+static int mt6320_init_sfchg(struct device *dev, struct regmap *regmap,
+			     unsigned int chip_id)
+{
+	static const struct mt6320_reg_setting settings[] = {
+		/* pmic_low_power_setting() overrides the init rates with 0x08. */
+		{ MT6320_VPROC_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
+		{ MT6320_VSRAM_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
+		{ MT6320_VCORE_CON8,
+		  BIT(15) | GENMASK(14, 8) | BIT(7) | GENMASK(6, 0),
+		  BIT(15) | (0x08 << 8) | BIT(7) | 0x08 },
+		{ MT6320_VPA_CON8, BIT(15) | BIT(7), BIT(15) | BIT(7) },
+	};
+
+	if (!of_property_read_bool(dev->of_node, "mediatek,enable-sfchg"))
+		return 0;
+
+	/* The downstream profile configures these fields on E1 and E2+. */
+	if (chip_id != 0x1020 && chip_id < 0x2020)
+		return -EOPNOTSUPP;
+
+	return mt6320_apply_reg_settings(dev, regmap, settings,
+					 ARRAY_SIZE(settings));
+}
+
+static int mt6320_init_burst_dlc(struct device *dev, struct regmap *regmap,
+				 unsigned int chip_id)
+{
+	static const struct mt6320_reg_setting e1_settings[] = {
+		{ MT6320_VPROC_CON5, BIT(2), BIT(2) },
+		{ MT6320_VPROC_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VCORE_CON5, BIT(2), BIT(2) },
+		{ MT6320_VCORE_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VM_CON5, BIT(2), BIT(2) },
+		{ MT6320_VM_CON15, GENMASK(9, 8), 0 },
+		{ MT6320_VPA_CON16, GENMASK(1, 0), GENMASK(1, 0) },
+		{ MT6320_VPA_CON19, BIT(0), BIT(0) },
+	};
+	static const struct mt6320_reg_setting e2_settings[] = {
+		{ MT6320_VPA_CON16, GENMASK(5, 4) | GENMASK(1, 0),
+		  GENMASK(5, 4) | GENMASK(1, 0) },
+		{ MT6320_VPA_CON19, BIT(0), BIT(0) },
+	};
+
+	if (!of_property_read_bool(dev->of_node,
+				    "mediatek,enable-static-burst-dlc"))
+		return 0;
+
+	if (chip_id == 0x1020)
+		return mt6320_apply_reg_settings(dev, regmap, e1_settings,
+						 ARRAY_SIZE(e1_settings));
+
+	if (chip_id >= 0x2020)
+		return mt6320_apply_reg_settings(dev, regmap, e2_settings,
+						 ARRAY_SIZE(e2_settings));
+
+	return -EOPNOTSUPP;
+}
+
+static int mt6320_configure_vtcxo(struct device *dev, struct regmap *regmap)
+{
+	const char *source;
+	u32 mask, value;
+	int ret;
+
+	if (!of_find_property(dev->of_node, "mediatek,vtcxo-clock-source",
+			      NULL))
+		return 0;
+
+	ret = of_property_read_string(dev->of_node,
+				      "mediatek,vtcxo-clock-source", &source);
+	if (ret)
+		return ret;
+
+	if (!strcmp(source, "rtc32k")) {
+		mask = GENMASK(14, 12) | BIT(11) | BIT(1) | BIT(0);
+		value = (3 << 12) | BIT(11);
+	} else if (!strcmp(source, "srclken")) {
+		mask = BIT(11) | BIT(10) | GENMASK(6, 4) | BIT(0);
+		value = BIT(10) | (3 << 4) | BIT(0);
+	} else {
+		dev_err(dev, "invalid VTCXO clock source '%s'\n", source);
+		return -EINVAL;
+	}
+
+	return regmap_update_bits(regmap, MT6320_ANALDO_CON1, mask, value);
+}
+
 static int mt6320_regulator_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *mt6320 = dev_get_drvdata(pdev->dev.parent);
 	struct regulator_config config = {};
 	struct regulator_dev *rdev;
-	int i;
+	struct mt6320_regulator_info *regulators;
+	int i, ret;
 	u32 reg_value;
 
-	/* Query buck controller to select activated voltage register part */
-	if (mt6320_set_buck_vosel_reg(pdev))
-		return -EIO;
+	regulators = devm_kmemdup(&pdev->dev, mt6320_regulators,
+				  sizeof(mt6320_regulators), GFP_KERNEL);
+	if (!regulators)
+		return -ENOMEM;
 
 	/* Read PMIC chip revision */
-	if (regmap_read(mt6320->regmap, MT6320_CID, &reg_value) < 0) {
-		dev_err(&pdev->dev, "Failed to read Chip ID\n");
-		return -EIO;
+	ret = regmap_read(mt6320->regmap, MT6320_CID, &reg_value);
+	if (ret) {
+		dev_err(&pdev->dev, "Failed to read Chip ID: %d\n", ret);
+		return ret;
 	}
 	dev_info(&pdev->dev, "Chip ID = 0x%x\n", reg_value);
 
+	ret = mt6320_configure_vproc_vsram_tracking(&pdev->dev,
+						    mt6320->regmap, reg_value,
+						    regulators);
+	if (ret)
+		return ret;
+
+	/* Read VOSEL_CTRL after the tracking profile selects the ON banks. */
+	ret = mt6320_set_buck_vosel_reg(pdev, regulators);
+	if (ret)
+		return ret;
+
+	ret = mt6320_init_sfchg(&pdev->dev, mt6320->regmap, reg_value);
+	if (ret)
+		return ret;
+
+	ret = mt6320_init_burst_dlc(&pdev->dev, mt6320->regmap, reg_value);
+	if (ret)
+		return ret;
+
+	ret = mt6320_configure_vtcxo(&pdev->dev, mt6320->regmap);
+	if (ret)
+		return ret;
+
 	for (i = 0; i < MT6320_MAX_REGULATOR; i++) {
 		config.dev = &pdev->dev;
-		config.driver_data = &mt6320_regulators[i];
+		config.driver_data = &regulators[i];
 		config.regmap = mt6320->regmap;
 		rdev = devm_regulator_register(&pdev->dev,
-				&mt6320_regulators[i].desc, &config);
+				&regulators[i].desc, &config);
 		if (IS_ERR(rdev)) {
 			dev_err(&pdev->dev, "failed to register %s\n",
-				mt6320_regulators[i].desc.name);
+				regulators[i].desc.name);
 			return PTR_ERR(rdev);
 		}
 	}

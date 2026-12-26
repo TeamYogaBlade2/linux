@@ -12,8 +12,6 @@
 #include "mt6589-vcodec.dtsi"
 #include "mt6589-lenovo-blade-camera.dtsi"
 
-#include <dt-bindings/pinctrl/mt6589-pinfunc.h>
-
 / {
 	chosen {
 		/* DEBUG: testing clock drivers */

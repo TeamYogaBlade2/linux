@@ -1,16 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Copyright (c) 2014 MediaTek Inc.
- * Copyright (C) 2014 BQ
  * Copyright (C) 2026 Akari Tsuyukusa <akkun11.open@gmail.com>
  *
- * MT6320 Register Map based on bq Aquaris 5 kernel
+ * MT6320 Register Map
  */
 
 #ifndef __MFD_MT6320_REGISTERS_H__
 #define __MFD_MT6320_REGISTERS_H__
 
-/* PMIC Registers */
 #define MT6320_CHR_CON0			0x0000
 #define MT6320_CHR_CON1			0x0002
 #define MT6320_CHR_CON2			0x0004
