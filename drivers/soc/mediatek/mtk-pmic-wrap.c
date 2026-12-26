@@ -100,14 +100,6 @@ enum dew_regs {
 	PWRAP_DEW_CIPHER_MODE,
 	PWRAP_DEW_CIPHER_SWRST,
 
-	/* MT6320 only regs */
-	PWRAP_DEW_CIPHER_IV0,
-	PWRAP_DEW_CIPHER_IV1,
-	PWRAP_DEW_CIPHER_IV2,
-	PWRAP_DEW_CIPHER_IV3,
-	PWRAP_DEW_CIPHER_IV4,
-	PWRAP_DEW_CIPHER_IV5,
-
 	/* MT6323 only regs */
 	PWRAP_DEW_CIPHER_EN,
 	PWRAP_DEW_RDDMY_NO,
@@ -151,7 +143,7 @@ enum dew_regs {
 	PWRAP_DEW_RG_SPI_RECORD_CLR,
 	PWRAP_DEW_RG_CMD_ALERT_CLR,
 
-	/* MT6320 and MT6397 only regs */
+	/* MT6397 only regs */
 	PWRAP_DEW_EVENT_OUT_EN,
 	PWRAP_DEW_EVENT_SRC_EN,
 	PWRAP_DEW_EVENT_SRC,
@@ -160,34 +152,6 @@ enum dew_regs {
 	PWRAP_DEW_EVENT_TEST,
 	PWRAP_DEW_CIPHER_LOAD,
 	PWRAP_DEW_CIPHER_START,
-};
-
-static const u32 mt6320_regs[] = {
-	[PWRAP_DEW_EVENT_OUT_EN] =	0xbc00,
-	[PWRAP_DEW_DIO_EN] = 		0xbc02,
-	[PWRAP_DEW_EVENT_SRC_EN] =	0xbc04,
-	[PWRAP_DEW_EVENT_SRC] =		0xbc06,
-	[PWRAP_DEW_EVENT_FLAG] =	0xbc08,
-	[PWRAP_DEW_READ_TEST] =		0xbc0a,
-	[PWRAP_DEW_WRITE_TEST] =	0xbc0c,
-	[PWRAP_DEW_CRC_EN] =		0xbc0e,
-	[PWRAP_DEW_CRC_VAL] =		0xbc10,
-	[PWRAP_DEW_MON_GRP_SEL] =	0xbc12,
-	[PWRAP_DEW_MON_FLAG_SEL] =	0xbc14,
-	[PWRAP_DEW_EVENT_TEST] =	0xbc16,
-	[PWRAP_DEW_CIPHER_KEY_SEL] =	0xbc18,
-	[PWRAP_DEW_CIPHER_IV_SEL] =	0xbc1a,
-	[PWRAP_DEW_CIPHER_LOAD] =	0xbc1c,
-	[PWRAP_DEW_CIPHER_START] =	0xbc1e,
-	[PWRAP_DEW_CIPHER_RDY] =	0xbc20,
-	[PWRAP_DEW_CIPHER_MODE] =	0xbc22,
-	[PWRAP_DEW_CIPHER_SWRST] =	0xbc24,
-	[PWRAP_DEW_CIPHER_IV0] =	0xbc26,
-	[PWRAP_DEW_CIPHER_IV1] =	0xbc28,
-	[PWRAP_DEW_CIPHER_IV2] =	0xbc2a,
-	[PWRAP_DEW_CIPHER_IV3] =	0xbc2c,
-	[PWRAP_DEW_CIPHER_IV4] =	0xbc2e,
-	[PWRAP_DEW_CIPHER_IV5] =	0xbc30,
 };
 
 static const u32 mt6323_regs[] = {
@@ -1353,7 +1317,6 @@ static const int mt8186_regs[] = {
 };
 
 enum pmic_type {
-	PMIC_MT6320,
 	PMIC_MT6323,
 	PMIC_MT6331,
 	PMIC_MT6332,
@@ -1919,7 +1882,6 @@ static int pwrap_init_cipher(struct pmic_wrapper *wrp)
 		pwrap_config_cipher(wrp, wrp->slave->comp_dew_regs);
 
 	switch (wrp->slave->type) {
-	case PMIC_MT6320:
 	case PMIC_MT6397:
 		pwrap_write(wrp, wrp->slave->dew_regs[PWRAP_DEW_CIPHER_LOAD],
 			    0x1);
@@ -2240,14 +2202,6 @@ static const struct pwrap_slv_regops pwrap_regops32 = {
 	.regmap = &pwrap_regmap_config32,
 };
 
-static const struct pwrap_slv_type pmic_mt6320 = {
-	.dew_regs = mt6320_regs,
-	.type = PMIC_MT6320,
-	.regops = &pwrap_regops16,
-	.caps = PWRAP_SLV_CAP_SPI | PWRAP_SLV_CAP_DUALIO |
-		PWRAP_SLV_CAP_SECURITY,
-};
-
 static const struct pwrap_slv_type pmic_mt6323 = {
 	.dew_regs = mt6323_regs,
 	.type = PMIC_MT6323,
@@ -2310,7 +2264,8 @@ static const struct pwrap_slv_type pmic_mt6397 = {
 };
 
 static const struct of_device_id of_slave_match_tbl[] = {
-	{ .compatible = "mediatek,mt6320", .data = &pmic_mt6320 },
+	/* Additional DEW_CIPHER_IV0..5 registers, but currently unused */
+	{ .compatible = "mediatek,mt6320", .data = &pmic_mt6397 },
 	{ .compatible = "mediatek,mt6323", .data = &pmic_mt6323 },
 	{ .compatible = "mediatek,mt6331", .data = &pmic_mt6331 },
 	{ .compatible = "mediatek,mt6351", .data = &pmic_mt6351 },
