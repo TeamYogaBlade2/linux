@@ -83,7 +83,7 @@
 	 * the CMI timings for compatibility.
 	 */
 	panel@0 {
-		compatible = "cmi,hx8896-a01-panel";
+		compatible = "innolux,n101ice-g62";
 		reg = <0>;
 		power-supply = <&mt6320_ldo_vrf28_2>;
 		backlight = <&backlight_lcd>;
