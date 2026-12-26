@@ -5807,7 +5807,10 @@ static const struct panel_desc_dsi boe_bp101wx1_207 = {
 		.modes = &boe_bp101wx1_207_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 },
+		.size = {
+			.width = 217, /* 216.96 mm */
+			.height = 136, /* 135.6 mm */
+		},
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
 			.prepare = 120,
@@ -5867,7 +5870,10 @@ static const struct panel_desc_dsi innolux_hx8896_a01 = {
 		.modes = &innolux_hx8896_a01_mode,
 		.num_modes = 1,
 		.bpc = 8,
-		.size = { .width = 217, .height = 136 },
+		.size = {
+			.width = 217, /* 216.96 mm */
+			.height = 136,  /* 135.6 mm */
+		},
 		.connector_type = DRM_MODE_CONNECTOR_DSI,
 		.delay = {
 			.prepare = 120,
