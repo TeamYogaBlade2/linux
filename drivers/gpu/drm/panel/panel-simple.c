@@ -5853,7 +5853,7 @@ static const struct panel_desc_dsi boe_tv080wum_nl0 = {
 	.lanes = 4,
 };
 
-static const struct drm_display_mode innolux_hx8896_a01_mode = {
+static const struct drm_display_mode innolux_n101ice_g62_mode = {
 	.clock		= 76019, /* 1521 * 833 * 60 / 1000 kHz */
 	.hdisplay	= 1280,
 	.hsync_start	= 1280 + 186, /* + HFP */
@@ -5865,7 +5865,7 @@ static const struct drm_display_mode innolux_hx8896_a01_mode = {
 	.vtotal		= 800 + 21 + 2 + 10, /* + VBP */
 };
 
-static const struct panel_desc_dsi innolux_hx8896_a01 = {
+static const struct panel_desc_dsi innolux_n101ice_g62 = {
 	.desc = {
 		.modes = &innolux_hx8896_a01_mode,
 		.num_modes = 1,
@@ -6014,7 +6014,7 @@ static const struct of_device_id dsi_of_match[] = {
 		.data = &boe_tv080wum_nl0
 	}, {
 		.compatible = "innolux,n101ice-g62",
-		.data = &innolux_hx8896_a01
+		.data = &innolux_n101ice_g62
 	}, {
 		.compatible = "lg,lh500wx1-sd03",
 		.data = &lg_lh500wx1_sd03
