@@ -22,6 +22,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
+#include <linux/reset.h>
 #include <linux/scatterlist.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
@@ -297,6 +298,7 @@ struct mtk_i2c {
 	struct clk_bulk_data clocks[I2C_MT65XX_CLK_MAX]; /* clocks for i2c */
 	bool have_pmic;			/* can use i2c pins from PMIC */
 	bool use_push_pull;		/* IO config push-pull mode */
+	struct reset_control *reset;
 
 	u16 irq_stat;			/* interrupt status */
 	unsigned int clk_src_div;
@@ -1469,6 +1471,11 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 		speed_clk = I2C_MT65XX_CLK_MAIN;
 	}
 
+	i2c->reset = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
+	if (IS_ERR(i2c->reset))
+		return dev_err_probe(&pdev->dev, PTR_ERR(i2c->reset),
+				     "failed to get reset control\n");
+
 	strscpy(i2c->adap.name, I2C_DRV_NAME, sizeof(i2c->adap.name));
 
 	mtk_i2c_set_speed(i2c, clk_get_rate(i2c->clocks[speed_clk].clk));
@@ -1487,6 +1494,14 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 		dev_err(&pdev->dev, "clock enable failed!\n");
 		return ret;
 	}
+
+	ret = reset_control_reset(i2c->reset);
+	if (ret) {
+		dev_err(&pdev->dev, "reset failed!\n");
+		clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
+		goto err_bulk_unprepare;
+	}
+
 	mtk_i2c_init_hw(i2c);
 	clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
 
