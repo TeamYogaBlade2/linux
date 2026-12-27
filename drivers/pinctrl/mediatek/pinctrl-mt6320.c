@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2015 MediaTek Inc.
- * Author: Hongzhou.Yang <hongzhou.yang@mediatek.com>
+ * MediaTek MT6320 PMIC Pinctrl Driver
  *
  * Copyright (c) 2026 Akari Tsuyukusa <akkun11.open@gmail.com>
  *
- * MediaTek MT6320 PMIC Pinctrl Driver based on pinctrl-mt6397.c
+ * Based on pinctrl-mt6397.c:
+ *   Copyright (c) 2015 MediaTek Inc.
+ *   Hongzhou.Yang <hongzhou.yang@mediatek.com>
  */
 
 #include <linux/init.h>
