@@ -13,5 +13,11 @@
 		interrupts = <3 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-controller;
 		#interrupt-cells = <2>;
+
+		pio6320: pinctrl {
+			compatible = "mediatek,mt6320-pinctrl";
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
 	};
 };
