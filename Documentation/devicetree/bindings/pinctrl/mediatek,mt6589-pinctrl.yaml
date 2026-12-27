@@ -144,32 +144,30 @@ additionalProperties: false
 
 examples:
   - |
-      #include <dt-bindings/interrupt-controller/irq.h>
       #include <dt-bindings/interrupt-controller/arm-gic.h>
-      soc {
-          #address-cells = <1>;
-          #size-cells = <1>;
+      #include <dt-bindings/pinctrl/mt65xx.h>
 
-          pio: pinctrl@10005000 {
-              compatible = "mediatek,mt6589-pinctrl";
-              reg = <0x10005000 0x1000>,
-                    <0x1020c000 0x1000>,
-                    <0x1000b000 0x1000>;
-              reg-names = "gpio", "gpio1", "eint";
-              gpio-controller;
-              #gpio-cells = <2>;
-              gpio-ranges = <&pio 0 0 232>;
-              interrupt-controller;
-              interrupt-parent = <&gic>;
-              #interrupt-cells = <2>;
-              interrupts = <GIC_SPI 116 IRQ_TYPE_LEVEL_HIGH>;
+      #define MT6589_GPIO57__FUNC_IDDIG       (MTK_PIN_NO(57) | 1)
 
-              usb_pins_default: usb-pins {
-                  pins_iddig {
-                      pinmux = <MT6589_GPIO57__FUNC_IDDIG>;
-                      input-enable;
-                      bias-pull-up;
-                  }
+      pio: pinctrl@10005000 {
+          compatible = "mediatek,mt6589-pinctrl";
+          reg = <0x10005000 0x1000>,
+                <0x1020c000 0x1000>,
+                <0x1000b000 0x1000>;
+          reg-names = "gpio", "gpio1", "eint";
+          gpio-controller;
+          #gpio-cells = <2>;
+          gpio-ranges = <&pio 0 0 232>;
+          interrupt-controller;
+          interrupt-parent = <&gic>;
+          #interrupt-cells = <2>;
+          interrupts = <GIC_SPI 116 IRQ_TYPE_LEVEL_HIGH>;
+
+          usb_pins_default: usb-pins {
+              pins_iddig {
+                  pinmux = <MT6589_GPIO57__FUNC_IDDIG>;
+                  input-enable;
+                  bias-pull-up;
               };
           };
       };
