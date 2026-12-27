@@ -38,6 +38,13 @@
 		compatible = "operating-points-v2";
 		opp-shared;
 
+		opp-26000000 {
+			opp-hz = /bits/ 64 <26000000>;
+			opp-microvolt = <950000>;
+			opp-supported-hw = <0xff>; /* bits 0-7 */
+			opp-suspend;
+		};
+
 		/*
 		 * CONFIG_MTK_FORCE_CPU_89T : 1.5 GHz : PTP 3
 		 * bit 0 : free mode : ptp_free_grade
