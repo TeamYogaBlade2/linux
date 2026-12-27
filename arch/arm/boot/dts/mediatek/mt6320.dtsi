@@ -4,8 +4,8 @@
  */
 
 #include <dt-bindings/input/input.h>
-#include <dt-bindings/pinctrl/mt6320-pinfunc.h>
 #include <dt-bindings/clock/mediatek,mt6320-clk.h>
+#include "mt6320-pinfunc.h"
 
 &pwrap {
 	pmic: mt6320 {
