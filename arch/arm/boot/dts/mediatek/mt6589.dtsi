@@ -93,6 +93,25 @@
 			#size-cells = <1>;
 		};
 
+		/*
+		 * 0x08000000  CHIP_ID   0x8a006583  Main(0x6583) / Sub(0x8a00)
+		 * 0x08000004  CHIP_VER  0x0000ca00  HW ID(0xca00) / SW ID(0x0000)
+		 */
+		chipid@08000000 {
+			compatible = "mediatek,mt6589-efuse";
+			reg = <0x08000000 0xc>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			chip-id@0 {
+				reg = <0x0 0x4>;
+			};
+
+			chip-ver@4 {
+				reg = <0x4 0x4>;
+			};
+		};
+
 		pio: pinctrl@10005000 {
 			compatible = "mediatek,mt6589-pinctrl";
 			reg = <0x10005000 0x1000>,
