@@ -1597,13 +1597,6 @@ static int mtk_i2c_resume_noirq(struct device *dev)
 		return ret;
 	}
 
-	ret = mtk_i2c_reset(i2c);
-	if (ret) {
-		dev_err(dev, "reset failed!\n");
-		clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
-		return ret;
-	}
-
 	mtk_i2c_init_hw(i2c);
 
 	clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
