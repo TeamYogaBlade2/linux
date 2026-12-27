@@ -26,6 +26,7 @@ properties:
     oneOf:
       - enum:
           - mediatek,mt6572-efuse
+          - mediatek,mt6589-efuse
           - mediatek,mt8186-efuse
 
       - items:
