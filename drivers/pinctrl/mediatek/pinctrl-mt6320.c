@@ -54,6 +54,7 @@ static const struct of_device_id mt6320_pctrl_match[] = {
 	{ .compatible = "mediatek,mt6320-pinctrl", },
 	{ },
 };
+MODULE_DEVICE_TABLE(of, mt6320_pctrl_match);
 
 static struct platform_driver mtk_pinctrl_driver = {
 	.probe = mt6320_pinctrl_probe,
@@ -64,3 +65,7 @@ static struct platform_driver mtk_pinctrl_driver = {
 };
 
 builtin_platform_driver(mtk_pinctrl_driver);
+
+MODULE_DESCRIPTION("MediaTek MT6320 Pinctrl Driver");
+MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("MTK_PINCTRL");
