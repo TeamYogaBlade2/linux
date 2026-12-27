@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+/*
+ * Author: Akari Tsuyukusa <akkun11.open@gmail.com>
+ */
+
+#ifndef _DT_BINDINGS_CLOCK_MEDIATEK_MT6589_INFRACFG_H
+#define _DT_BINDINGS_CLOCK_MEDIATEK_MT6589_INFRACFG_H
+
+#define CLK_INFRA_MUX1		0
+
+#define CLK_INFRA_DBGCLK	1
+#define CLK_INFRA_SMI		2
+#define CLK_INFRA_SPI0		3
+#define CLK_INFRA_AUDIO		4
+#define CLK_INFRA_DEVAPC	5
+#define CLK_INFRA_MFGAXI	6
+#define CLK_INFRA_M4U		7
+#define CLK_INFRA_MD1MCUAXI	8
+#define CLK_INFRA_MD1HWMIXAXI	9
+#define CLK_INFRA_MD1AHB	10
+#define CLK_INFRA_MD2MCUAXI	11
+#define CLK_INFRA_MD2HWMIXAXI	12
+#define CLK_INFRA_MD2AHB	13
+#define CLK_INFRA_CPUM		14
+#define CLK_INFRA_KP		15
+#define CLK_INFRA_CCIF0		16
+#define CLK_INFRA_CCIF1		17
+#define CLK_INFRA_PMICSPI	18
+#define CLK_INFRA_PMICWRAP	19
+
+#endif
