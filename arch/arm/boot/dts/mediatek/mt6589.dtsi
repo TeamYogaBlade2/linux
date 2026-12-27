@@ -86,6 +86,13 @@
 		compatible = "simple-bus";
 		ranges;
 
+		bootrom@0 {
+			compatible = "mediatek,mt6589-efuse";
+			reg = <0x00000000 0x10000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+		};
+
 		pio: pinctrl@10005000 {
 			compatible = "mediatek,mt6589-pinctrl";
 			reg = <0x10005000 0x1000>,
