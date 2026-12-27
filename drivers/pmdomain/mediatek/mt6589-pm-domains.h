@@ -6,10 +6,6 @@
 #include "mtk-pm-domains.h"
 #include <dt-bindings/power/mt6589-power.h>
 
-/*
- * MT6589 power domain support
- */
-
 #define MT6589_BUS_PROT_INFRA_SI0_CTL(_mask)			\
 		_BUS_PROT(INFRA, _mask, 0x0200, 0x0200, 0, 0,	\
 			  BUS_PROT_REG_UPDATE |			\
