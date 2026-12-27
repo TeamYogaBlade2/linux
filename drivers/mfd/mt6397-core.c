@@ -12,6 +12,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/mfd/core.h>
+#include <linux/mfd/mt6320/core.h>
 #include <linux/mfd/mt6323/core.h>
 #include <linux/mfd/mt6328/core.h>
 #include <linux/mfd/mt6331/core.h>
@@ -19,6 +20,7 @@
 #include <linux/mfd/mt6358/core.h>
 #include <linux/mfd/mt6359/core.h>
 #include <linux/mfd/mt6397/core.h>
+#include <linux/mfd/mt6320/registers.h>
 #include <linux/mfd/mt6323/registers.h>
 #include <linux/mfd/mt6328/registers.h>
 #include <linux/mfd/mt6331/registers.h>
@@ -121,6 +123,9 @@ static const struct resource mt6397_keys_resources[] = {
 
 static const struct resource mt6323_pwrc_resources[] = {
 	DEFINE_RES_MEM(MT6323_PWRC_BASE, MT6323_PWRC_SIZE),
+};
+
+static const struct mfd_cell mt6320_devs[] = {
 };
 
 static const struct mfd_cell mt6323_devs[] = {
@@ -296,6 +301,14 @@ struct chip_data {
 	int (*irq_init)(struct mt6397_chip *chip);
 };
 
+static const struct chip_data mt6320_core = {
+	.cid_addr = MT6320_CID,
+	.cid_shift = 0,
+	.cells = mt6320_devs,
+	.cell_size = ARRAY_SIZE(mt6320_devs),
+	.irq_init = mt6397_irq_init,
+};
+
 static const struct chip_data mt6323_core = {
 	.cid_addr = MT6323_CID,
 	.cid_shift = 0,
@@ -408,6 +421,9 @@ static int mt6397_probe(struct platform_device *pdev)
 
 static const struct of_device_id mt6397_of_match[] = {
 	{
+		.compatible = "mediatek,mt6320",
+		.data = &mt6320_core,
+	}, {
 		.compatible = "mediatek,mt6323",
 		.data = &mt6323_core,
 	}, {
