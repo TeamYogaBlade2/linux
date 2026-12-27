@@ -19,6 +19,7 @@ description:
 properties:
   compatible:
     enum:
+      - mediatek,mt6589-pinctrl
       - mediatek,mt6735-pinctrl
       - mediatek,mt6735m-pinctrl
       - mediatek,mt6765-pinctrl
@@ -65,6 +66,37 @@ required:
 
 allOf:
   - $ref: pinctrl.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - mediatek,mt6589-pinctrl
+    then:
+      properties:
+        reg:
+          minItems: 3
+          maxItems: 3
+
+        reg-names:
+          minItems: 3
+          maxItems: 3
+          items:
+            - const: gpio
+            - const: gpio1
+            - const: eint
+
+        interrupts:
+          items:
+            - description: EINT interrupt
+
+      patternProperties:
+        '-pins$':
+          patternProperties:
+            '^pins':
+              properties:
+                drive-strength:
+                  enum: [2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32]
   - if:
       properties:
         compatible:
