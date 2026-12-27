@@ -787,7 +787,6 @@
 			clock-names = "main", "dma";
 			clock-div = <16>;
 			resets = <&pericfg MT6589_PERI_I2C0_SW_RST>;
-			reset-names = "reset";
 			status = "disabled";
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -803,7 +802,6 @@
 			clock-names = "main", "dma";
 			clock-div = <16>;
 			resets = <&pericfg MT6589_PERI_I2C1_SW_RST>;
-			reset-names = "reset";
 			status = "disabled";
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -819,7 +817,6 @@
 			clock-names = "main", "dma";
 			clock-div = <16>;
 			resets = <&pericfg MT6589_PERI_I2C2_SW_RST>;
-			reset-names = "reset";
 			status = "disabled";
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -835,7 +832,6 @@
 			clock-names = "main", "dma";
 			clock-div = <16>;
 			resets = <&pericfg MT6589_PERI_I2C3_SW_RST>;
-			reset-names = "reset";
 			status = "disabled";
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -849,7 +845,6 @@
 			clock-names = "main", "pmic", "dma";
 			clock-div = <1>;
 			resets = <&pericfg MT6589_PERI_I2C4_SW_RST>;
-			reset-names = "reset";
 			mediatek,have-pmic;
 			status = "disabled";
 			#address-cells = <1>;
@@ -864,7 +859,6 @@
 			clock-names = "main", "pmic", "dma";
 			clock-div = <1>;
 			resets = <&pericfg MT6589_PERI_I2C5_SW_RST>;
-			reset-names = "reset";
 			mediatek,have-pmic;
 			status = "disabled";
 			#address-cells = <1>;
@@ -879,7 +873,6 @@
 			clock-names = "main", "pmic", "dma";
 			clock-div = <1>;
 			resets = <&pericfg MT6589_PERI_I2C6_SW_RST>;
-			reset-names = "reset";
 			mediatek,have-pmic;
 			status = "disabled";
 			#address-cells = <1>;

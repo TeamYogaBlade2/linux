@@ -1441,13 +1441,6 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 
 	i2c->dev_comp = of_device_get_match_data(&pdev->dev);
 
-	i2c->reset = devm_reset_control_get_optional_exclusive(&pdev->dev,
-							       "reset");
-	if (IS_ERR(i2c->reset)) {
-		dev_err(&pdev->dev, "cannot get reset\n");
-		return PTR_ERR(i2c->reset);
-	}
-
 	if (i2c->dev_comp->dma_separate_rx) {
 		i2c->pdmabase_rx = devm_platform_ioremap_resource(pdev, 2);
 		if (IS_ERR(i2c->pdmabase_rx))
@@ -1516,6 +1509,11 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 		speed_clk = I2C_MT65XX_CLK_MAIN;
 	}
 
+	i2c->reset = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
+	if (IS_ERR(i2c->reset))
+		return dev_err_probe(&pdev->dev, PTR_ERR(i2c->reset),
+				     "failed to get reset control\n");
+
 	strscpy(i2c->adap.name, I2C_DRV_NAME, sizeof(i2c->adap.name));
 
 	mtk_i2c_set_speed(i2c, clk_get_rate(i2c->clocks[speed_clk].clk));
@@ -1539,7 +1537,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 	if (ret) {
 		dev_err(&pdev->dev, "reset failed!\n");
 		clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
-		return ret;
+		goto err_bulk_unprepare;
 	}
 
 	mtk_i2c_init_hw(i2c);
