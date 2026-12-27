@@ -23,6 +23,10 @@
 					 (_scpd)->data->caps & (_x) :	\
 					 (_scpd)->hwv_data->caps & (_x))
 
+#define SPM_POWERON_CONFIG_SET		0x0000
+#define SPM_ENABLE			BIT(0)
+#define SPM_PROJECT_CODE		0x0b16
+
 #define SPM_VDE_PWR_CON			0x0210
 #define SPM_MFG_PWR_CON			0x0214
 #define SPM_VEN_PWR_CON			0x0230
