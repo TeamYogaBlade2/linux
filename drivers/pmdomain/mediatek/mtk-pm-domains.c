@@ -1252,7 +1252,7 @@ static int scpsys_probe(struct platform_device *pdev)
 
 	/* PROJECT_CODE magic value and enable bit */
 	ret = regmap_write(scpsys->base, SPM_POWERON_CONFIG_SET,
-			   (SPM_PROJECT_CODE << 16) | BIT(0));
+			   (SPM_PROJECT_CODE << 16) | SPM_ENABLE);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to enable SPM\n");
 
