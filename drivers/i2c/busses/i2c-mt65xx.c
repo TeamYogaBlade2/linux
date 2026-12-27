@@ -300,9 +300,9 @@ struct mtk_i2c {
 					 * when dma_separate_rx is 0
 					 */
 	struct clk_bulk_data clocks[I2C_MT65XX_CLK_MAX]; /* clocks for i2c */
-	struct reset_control *reset;
 	bool have_pmic;			/* can use i2c pins from PMIC */
 	bool use_push_pull;		/* IO config push-pull mode */
+	struct reset_control *reset;
 
 	u16 irq_stat;			/* interrupt status */
 	unsigned int clk_src_div;
@@ -1407,14 +1407,6 @@ static int mtk_i2c_parse_dt(struct device_node *np, struct mtk_i2c *i2c)
 	return 0;
 }
 
-static int mtk_i2c_reset(struct mtk_i2c *i2c)
-{
-	if (!i2c->reset)
-		return 0;
-
-	return reset_control_reset(i2c->reset);
-}
-
 static int mtk_i2c_probe(struct platform_device *pdev)
 {
 	int ret = 0;
@@ -1533,7 +1525,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	ret = mtk_i2c_reset(i2c);
+	ret = reset_control_reset(i2c);
 	if (ret) {
 		dev_err(&pdev->dev, "reset failed!\n");
 		clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
