@@ -1250,7 +1250,7 @@ static int scpsys_probe(struct platform_device *pdev)
 		return PTR_ERR(scpsys->base);
 	}
 
-	/* PROJECT_CODE magic value and enable bit */
+	/* Write the magic value and enable bit to activate SPM */
 	ret = regmap_write(scpsys->base, SPM_POWERON_CONFIG_SET,
 			   (SPM_PROJECT_CODE << 16) | SPM_ENABLE);
 	if (ret)

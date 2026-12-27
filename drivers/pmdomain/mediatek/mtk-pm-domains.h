@@ -31,6 +31,7 @@
 
 #define SPM_POWERON_CONFIG_SET		0x0000
 #define SPM_ENABLE			BIT(0)
+/* magic value */
 #define SPM_PROJECT_CODE		0x0b16
 
 #define SPM_VDE_PWR_CON			0x0210
