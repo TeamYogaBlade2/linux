@@ -75,10 +75,6 @@ properties:
               - enum:
                   - mediatek,mt6366-rtc
               - const: mediatek,mt6358-rtc
-          - items:
-              - enum:
-                  - mediatek,mt6320-rtc
-              - const: mediatek,mt6397-rtc
 
       start-year: true
 
