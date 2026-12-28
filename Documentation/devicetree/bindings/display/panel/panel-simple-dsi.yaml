@@ -35,6 +35,8 @@ properties:
       - boe,bp101wx1-207
         # Boe Corporation 8.0" WUXGA TFT LCD panel
       - boe,tv080wum-nl0
+        # Innolux N101ICE-G62 10.1" WXGA panel with Himax HX8896-A01 TCON
+      - innolux,n101ice-g62
         # Innolux P079ZCA 7.85" 768x1024 TFT LCD panel
       - innolux,p079zca
         # JDI FHD_R63452 1080x1920 5.2" IPS LCD Panel
