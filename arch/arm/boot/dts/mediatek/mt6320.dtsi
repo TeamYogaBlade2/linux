@@ -29,8 +29,7 @@
 		};
 
 		rtc {
-			compatible = "mediatek,mt6320-rtc",
-				     "mediatek,mt6397-rtc";
+			compatible = "mediatek,mt6320-rtc";
 		};
 
 		mt6320keys: keys {
