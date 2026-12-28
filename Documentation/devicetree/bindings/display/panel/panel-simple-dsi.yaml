@@ -31,6 +31,8 @@ properties:
 
         # AU Optronics Corporation 8.0" WUXGA TFT LCD panel
       - auo,b080uan01
+        # BOE BP101WX1-207 10.1" WXGA panel with Himax HX8896-A01 TCON
+      - boe,bp101wx1-207
         # Boe Corporation 8.0" WUXGA TFT LCD panel
       - boe,tv080wum-nl0
         # Innolux P079ZCA 7.85" 768x1024 TFT LCD panel
