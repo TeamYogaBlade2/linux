@@ -94,7 +94,7 @@
 
 	usb_pins: usb-pins {
 		pins_iddig {
-			pinmux = <MT6589_GPIO57__FUNC_GPIO57>;
+			pinmux = <MT6589_GPIO57__FUNC_EINT34>;
 			bias-pull-up;
 			input-enable;
 		};
