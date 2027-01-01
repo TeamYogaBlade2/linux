@@ -117,7 +117,6 @@ properties:
     description:
       Names for the shared register ranges.
     minItems: 1
-    maxItems: 2
     items:
       - const: sif
       - const: legacy-fm
@@ -351,7 +350,7 @@ examples:
   - |
     #include <dt-bindings/phy/phy.h>
     t-phy@11220000 {
-        compatible = "mediatek,mt6589-tphy", "mediatek,generic-tphy-v1";
+        compatible = "mediatek,mt6589-tphy";
         reg = <0x11220000 0x0800>,
               <0x11220f00 0x0100>;
         reg-names = "sif", "legacy-fm";
@@ -361,7 +360,7 @@ examples:
         #size-cells = <1>;
         ranges;
 
-        u2port0: usb-phy@11220800 {
+        usb-phy@11220800 {
             reg = <0x11220800 0x0100>;
             clocks = <&topckgen CLK_TOP_UNIVPLL_D26>;
             clock-names = "ref";
